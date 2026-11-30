@@ -1,0 +1,18 @@
+{
+  "tags": ["bug", "hud", "v1, beta"],
+  "none": [],
+  "blank": {},
+  "table": [
+    {"id": 1, "title": "Sinal hp_changed", "done": true},
+    {"done": false, "id": 2, "title": "Barra, cor"}
+  ],
+  "mixed": [
+    {"id": 1, "title": "Com arquivos", "files": ["a.gd", "b.gd"]},
+    {"id": 2, "title": "Sem arquivos"},
+    {},
+    "texto",
+    [1, 2],
+    {"parent": {"ref": "acme/game#10", "state": "open"}, "n": 1}
+  ],
+  "nested": {"deep": {"deeper": {"value": 1}}}
+}

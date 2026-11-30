@@ -1,8 +1,10 @@
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from makeitso import __version__
@@ -71,8 +73,6 @@ class ConfigCheckTest(unittest.TestCase):
         self.assertIn("$: must be object", out.stderr)
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class TaskCommandsTest(unittest.TestCase):
@@ -91,6 +91,10 @@ class TaskCommandsTest(unittest.TestCase):
         self.gh.add_issue(12, "Barra de vida")
         root = Path(tmp.name)
         self.factory = lambda _start: Store(root, self.gh.adapter())
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("MAKEITSO_FORMAT", None)
         self._io = io
         self._redirect = contextlib
 
@@ -109,7 +113,7 @@ class TaskCommandsTest(unittest.TestCase):
         self.assertEqual(self.cli("task", "step", "done", "1")[1], "step 1 done\n")
         self.assertEqual(self.cli("task", "finding", "add", "null", "--severity", "minor")[1], "finding 1 added\n")
         self.assertEqual(self.cli("task", "bug", "add", "some")[1], "bug 1 added\n")
-        code, out, _ = self.cli("show")
+        code, out, _ = self.cli("show", "--format", "json")
         state = json.loads(out)
         self.assertEqual(state["steps"], [{"id": 1, "title": "Sinal", "done": True, "files": ["a.gd", "b.gd"]}])
         self.assertEqual(len(state["findings"]) + len(state["bugs"]), 2)
@@ -123,7 +127,31 @@ class TaskCommandsTest(unittest.TestCase):
         self.assertEqual(self.cli("issue", "show", "#12")[0], 4)
 
     def test_issue_show(self):
-        code, out, _ = self.cli("issue", "show", "#12")
+        code, out, _ = self.cli("issue", "show", "#12", "--format", "json")
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)["title"], "Barra de vida")
         self.assertNotIn("body", json.loads(out))
+
+    def test_show_defaults_to_toon(self):
+        self.cli("task", "start", "#12", "--risk", "low")
+        self.cli("task", "step", "add", "Sinal, barra")
+        out = self.cli("show")[1]
+        self.assertIn("task:\n  ref: acme/game#12\n", out)
+        self.assertIn('steps[1]{id,title,done}:\n  1,"Sinal, barra",false\n', out)
+
+    def test_env_picks_format(self):
+        self.cli("task", "start", "#12")
+        os.environ["MAKEITSO_FORMAT"] = "JSON"
+        self.assertEqual(json.loads(self.cli("show")[1])["phase"], "intake")
+        self.assertIn("phase: intake", self.cli("show", "--format", "toon")[1])
+
+    def test_bad_env_is_usage_error(self):
+        self.cli("task", "start", "#12")
+        os.environ["MAKEITSO_FORMAT"] = "yaml"
+        code, _, err = self.cli("show")
+        self.assertEqual(code, 2)
+        self.assertIn("MAKEITSO_FORMAT must be toon or json", err)
+
+
+if __name__ == "__main__":
+    unittest.main()

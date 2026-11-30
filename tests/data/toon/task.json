@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "task": {"ref": "acme/game#12", "title": "Barra de vida no HUD", "risk": "medium", "branch": "feat/barra-vida"},
+  "phase": "implement",
+  "brief": {
+    "goal": "Mostrar a vida do jogador no HUD",
+    "criteria": ["barra cai com dano", "barra some ao morrer"],
+    "out_of_scope": ["animação"]
+  },
+  "steps": [
+    {"id": 1, "title": "Sinal hp_changed no Player", "done": true, "files": ["game/player.gd"], "check": "player"},
+    {"id": 2, "title": "Barra escuta o sinal", "done": false, "files": ["game/hud/health_bar.gd"]},
+    {"id": 3, "title": "Teste de dano", "done": false}
+  ],
+  "verify": {"sha": "a1b2c3d", "ok": false, "at": "2026-11-30T12:00:00Z", "fails_in_row": 1},
+  "findings": [
+    {"id": 1, "text": "falta checar null", "severity": "major", "status": "open", "file": "game/hud/health_bar.gd"},
+    {"id": 2, "text": "nome do sinal", "severity": "minor", "status": "resolved", "file": "game/player.gd"}
+  ],
+  "bugs": [],
+  "gates": [],
+  "skips": [{"from": "brief", "to": "implement", "missing": "plan", "at": "2026-11-30T11:00:00Z"}],
+  "updated_at": "2026-11-30T12:05:00Z"
+}

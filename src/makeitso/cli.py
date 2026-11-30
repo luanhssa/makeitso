@@ -3,15 +3,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import List, Optional
 
-from makeitso import __version__, backlog, config, task
+from makeitso import __version__, backlog, config, task, toon
 from makeitso.backlog import BacklogError
 from makeitso.store import ConflictError, NoTaskError, Store
 
 MIN_PYTHON = (3, 9)
+FORMATS = ("toon", "json")
+FORMAT_ENV = "MAKEITSO_FORMAT"
 
 # Exit codes
 OK, FAIL, USAGE, CONFLICT, UNREACHABLE = 0, 1, 2, 3, 4
@@ -58,10 +61,11 @@ def _parser() -> argparse.ArgumentParser:
     ish = iss_sub.add_parser("show", help="issue with parent, children and related issues")
     ish.add_argument("ref", help="#12, owner/repo#12 or issue URL")
     ish.add_argument("--body", action="store_true", help="include the issue body")
+    _format_arg(ish)
     ish.set_defaults(func=_issue_show)
 
     show = sub.add_parser("show", help="print the current task state")
-    show.add_argument("--format", choices=["json"], default="json")
+    _format_arg(show)
     show.set_defaults(func=_show)
 
     t = sub.add_parser("task", help="change the current task state")
@@ -120,6 +124,10 @@ def _parser() -> argparse.ArgumentParser:
     return p
 
 
+def _format_arg(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--format", choices=FORMATS, help=f"output format (default: ${FORMAT_ENV} or toon)")
+
+
 class _UsageError(Exception):
     pass
 
@@ -158,12 +166,12 @@ def _issue_show(args) -> int:
     info = args.store_factory(Path.cwd()).backlog.issue(args.ref)
     if not args.body:
         info.pop("body")
-    _print_json(info)
+    _print(info, args.format)
     return OK
 
 
 def _show(args) -> int:
-    _print_json(args.store_factory(Path.cwd()).load())
+    _print(args.store_factory(Path.cwd()).load(), args.format)
     return OK
 
 
@@ -199,5 +207,11 @@ def _drop_local(args) -> int:
     return OK
 
 
-def _print_json(data) -> None:
-    sys.stdout.write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+def _print(data, fmt: Optional[str]) -> None:
+    fmt = fmt or os.environ.get(FORMAT_ENV, "").strip().lower() or "toon"
+    if fmt not in FORMATS:
+        raise _UsageError(f"{FORMAT_ENV} must be toon or json, got {fmt!r}")
+    if fmt == "json":
+        sys.stdout.write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    else:
+        sys.stdout.write(toon.dumps(data) + "\n")

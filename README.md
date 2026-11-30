@@ -45,6 +45,11 @@ Full example: [examples/makeitso.json](examples/makeitso.json). Schema: [schema/
 makeitso config check
 ```
 
+## Output format
+
+`makeitso show` and `makeitso issue show` print [TOON](https://github.com/toon-format/toon) by default: the same
+data as JSON in fewer tokens for the agent. Use `--format json`, or set `MAKEITSO_FORMAT=json` to change the default.
+
 ## Develop
 
 ```

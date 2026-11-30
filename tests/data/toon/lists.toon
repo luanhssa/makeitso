@@ -1,0 +1,23 @@
+tags[3]: bug,hud,"v1, beta"
+none[0]:
+blank:
+table[2]{id,title,done}:
+  1,Sinal hp_changed,true
+  2,"Barra, cor",false
+mixed[6]:
+  - id: 1
+    title: Com arquivos
+    files[2]: a.gd,b.gd
+  - id: 2
+    title: Sem arquivos
+  -
+  - texto
+  - [2]: 1,2
+  - parent:
+      ref: acme/game#10
+      state: open
+    n: 1
+nested:
+  deep:
+    deeper:
+      value: 1
