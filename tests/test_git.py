@@ -1,0 +1,42 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from makeitso import git as mgit
+from tests.gitrepo import GitRepoCase, git
+
+
+class TreeTest(GitRepoCase):
+    def test_same_content_same_tree(self):
+        self.assertEqual(mgit.tree(self.repo), mgit.tree(self.repo))
+
+    def test_matches_staging_everything(self):
+        before = mgit.tree(self.repo)
+        git(self.repo, "add", "-A")
+        self.assertEqual(git(self.repo, "write-tree"), before)
+
+    def test_edit_and_untracked_change_it(self):
+        t0 = mgit.tree(self.repo)
+        self.write("a.txt", "b\n")
+        t1 = mgit.tree(self.repo)
+        self.write("new/b.txt", "x\n")
+        t2 = mgit.tree(self.repo)
+        self.assertEqual(len({t0, t1, t2}), 3)
+
+    def test_ignored_files_do_not_count(self):
+        self.write(".gitignore", "build/\n")
+        t0 = mgit.tree(self.repo)
+        self.write("build/out.bin", "x")
+        self.assertEqual(mgit.tree(self.repo), t0)
+
+    def test_real_index_untouched(self):
+        mgit.tree(self.repo)
+        self.assertEqual(git(self.repo, "status", "--porcelain"), "?? a.txt")
+
+    def test_not_a_repo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(mgit.tree_or_none(Path(tmp)))
+
+
+if __name__ == "__main__":
+    unittest.main()

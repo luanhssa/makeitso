@@ -34,10 +34,15 @@ class NoTaskError(Exception):
 
 
 class Store:
-    def __init__(self, root: Path, backlog: Backlog):
+    def __init__(self, root: Path, backlog: Backlog, config: Optional[dict] = None):
         self.root = root
         self.backlog = backlog
+        self.config = config or {}
         self.dir = root / DIR
+
+    def task_dir(self) -> Path:
+        """Folder of the current task's local files (cache, verify log)."""
+        return self._cache_path(self.current()).parent
 
     # --- current task --------------------------------------------------------
 

@@ -45,6 +45,30 @@ Full example: [examples/makeitso.json](examples/makeitso.json). Schema: [schema/
 makeitso config check
 ```
 
+## Phases
+
+A task goes through `intake`, `brief`, `plan`, `implement`, `verify`, `review` and `ship`. Phases are free:
+`makeitso task phase <phase>` moves anywhere. Going forward without the phase's entry conditions prints a
+warning and records the skip in the state; going back is always silent.
+
+| Phase | Entry condition |
+|---|---|
+| plan | a brief (not needed for low risk) |
+| implement | a plan with at least one step (not needed for low risk) |
+| verify | every step done |
+| review | `makeitso verify` green on the current code |
+| ship | review approved on the current code, no open findings |
+
+"Current code" is the git tree of the working copy, so committing what was verified keeps it valid and any
+edit makes it stale.
+
+```
+makeitso next              # phase the evidence reaches, and what the next one lacks
+makeitso status            # short summary in Portuguese
+makeitso verify [filter]   # runs verify.command; only the unfiltered run is recorded
+makeitso task review approved|changes
+```
+
 ## Output format
 
 `makeitso show` and `makeitso issue show` print [TOON](https://github.com/toon-format/toon) by default: the same

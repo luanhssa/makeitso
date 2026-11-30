@@ -1,0 +1,135 @@
+import unittest
+
+from makeitso import phases, task
+
+TREE = "a" * 40
+OTHER = "b" * 40
+
+
+def state(risk="medium"):
+    return task.new("acme/game#12", "Barra de vida", risk)
+
+
+def planned():
+    s = task.set_brief(state(), "Mostrar a vida", [], [])
+    s = task.add_step(s, "um", [], None)
+    return task.add_step(s, "dois", [], None)
+
+
+def all_done():
+    return task.mark_step(task.mark_step(planned(), 1, True), 2, True)
+
+
+class MissingTest(unittest.TestCase):
+    def test_early_phases(self):
+        s = state()
+        self.assertEqual(phases.missing(s, "brief", TREE), [])
+        self.assertEqual(phases.missing(s, "plan", TREE), [("brief", [])])
+        self.assertEqual(phases.missing(s, "implement", TREE), [("plan", [])])
+
+    def test_low_risk_needs_no_brief_or_plan(self):
+        s = state("low")
+        self.assertEqual(phases.missing(s, "plan", TREE), [])
+        self.assertEqual(phases.missing(s, "implement", TREE), [])
+        self.assertEqual(phases.reached(s, TREE), "verify")  # no steps, none open
+
+    def test_verify_needs_steps_done(self):
+        s = task.mark_step(planned(), 1, True)
+        self.assertEqual(phases.missing(s, "verify", TREE), [("steps", [2])])
+
+    def test_review_needs_green_verify_on_this_tree(self):
+        s = all_done()
+        self.assertEqual(phases.missing(s, "review", TREE), [("verify", [])])
+        s = phases.record_verify(s, TREE, True)
+        self.assertEqual(phases.missing(s, "review", TREE), [])
+        self.assertEqual(phases.missing(s, "review", OTHER), [("verify", [])])
+        self.assertEqual(phases.missing(s, "review", None), [("verify", [])])
+
+    def test_ship_needs_approval_and_no_open_findings(self):
+        s = phases.record_verify(all_done(), TREE, True)
+        s = phases.record_review(s, TREE, "approved")
+        s = task.add_finding(s, "x", "minor", None)
+        self.assertEqual(phases.missing(s, "ship", TREE), [("findings", [1])])
+        s = task.resolve_finding(s, 1)
+        self.assertEqual(phases.missing(s, "ship", TREE), [])
+        self.assertEqual(phases.reached(s, TREE), "ship")
+        self.assertEqual(phases.missing(s, "ship", OTHER), [("review", [])])
+
+
+class ReachedTest(unittest.TestCase):
+    def test_stops_at_first_gap(self):
+        s = phases.record_verify(planned(), TREE, True)  # green verify, but steps open
+        self.assertEqual(phases.reached(s, TREE), "implement")
+
+    def test_next_info(self):
+        info = phases.next_info(task.mark_step(planned(), 1, True), TREE)
+        self.assertEqual(info, {"ref": "acme/game#12", "phase": "intake", "reached": "implement",
+                                "next": "verify", "missing": ["steps open: 2"], "warnings": []})
+
+
+class EnterTest(unittest.TestCase):
+    def test_forward_with_conditions_is_silent(self):
+        s, gaps = phases.enter(planned(), "implement", TREE)
+        self.assertEqual((s["phase"], gaps, s["skips"]), ("implement", [], []))
+
+    def test_forward_without_conditions_records_skip(self):
+        s, gaps = phases.enter(state(), "review", TREE)
+        self.assertEqual(s["phase"], "review")
+        self.assertEqual(gaps, [("verify", [])])
+        self.assertEqual(s["skips"][0]["from"], "intake")
+        self.assertEqual(s["skips"][0]["missing"], ["verify green on the current code"])
+
+    def test_going_back_is_free(self):
+        s, _ = phases.enter(state(), "review", TREE)
+        s, gaps = phases.enter(s, "plan", TREE)
+        self.assertEqual((s["phase"], gaps, len(s["skips"])), ("plan", [], 1))
+
+
+class CountersTest(unittest.TestCase):
+    def test_verify_fails_in_row(self):
+        s = phases.record_verify(all_done(), TREE, False)
+        s = phases.record_verify(s, TREE, False)
+        self.assertEqual(s["verify"]["fails_in_row"], 2)
+        self.assertIn("verify failed 2 times", phases.warnings(s, TREE)[0])
+        s = phases.record_verify(s, TREE, True)
+        self.assertEqual(s["verify"]["fails_in_row"], 0)
+        self.assertEqual(phases.warnings(s, TREE), [])
+
+    def test_review_cycles(self):
+        s = phases.record_review(all_done(), TREE, "changes")
+        s = phases.record_review(s, TREE, "changes")
+        self.assertEqual(s["review"]["cycles"], 2)
+        self.assertIn("review asked for changes 2 times", phases.warnings(s, TREE)[0])
+        s = phases.record_review(s, TREE, "approved")
+        self.assertEqual((s["review"]["cycles"], phases.warnings(s, TREE)), (2, []))
+
+    def test_no_git_warns(self):
+        self.assertIn("not a git repository", phases.warnings(state(), None)[0])
+
+
+class StatusTest(unittest.TestCase):
+    def test_portuguese_summary(self):
+        s = task.mark_step(planned(), 1, True)
+        s = phases.record_verify(s, OTHER, True)
+        s = task.add_bug(s, "barra some")
+        self.assertEqual(phases.status_pt(s, TREE), [
+            "acme/game#12 · Barra de vida",
+            "fase: entrada · risco: médio",
+            "passos: 1 de 2 feitos",
+            "verify: verde, mas o código mudou depois · revisão: não rodou",
+            "achados abertos: 0 · bugs abertos: 1",
+            "próxima fase: verificação, falta o passo 2",
+        ])
+
+    def test_several_gaps_and_done(self):
+        s = phases.record_verify(all_done(), TREE, True)
+        s = phases.record_review(s, OTHER, "approved")
+        s = task.add_finding(task.add_finding(s, "x", "minor", None), "y", "major", None)
+        self.assertEqual(phases.status_pt(s, TREE)[-1],
+                         "próxima fase: entrega, falta revisão aprovada no código atual e os achados 1 e 2")
+        s = phases.record_review(task.resolve_finding(task.resolve_finding(s, 1), 2), TREE, "approved")
+        self.assertEqual(phases.status_pt(s, TREE)[-1], "pronta para entregar")
+
+
+if __name__ == "__main__":
+    unittest.main()

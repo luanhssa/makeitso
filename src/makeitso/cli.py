@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-from makeitso import __version__, backlog, config, task, toon
+from makeitso import __version__, backlog, config, git, phases, task, toon, verify
 from makeitso.backlog import BacklogError
 from makeitso.store import ConflictError, NoTaskError, Store
 
@@ -68,8 +68,27 @@ def _parser() -> argparse.ArgumentParser:
     _format_arg(show)
     show.set_defaults(func=_show)
 
+    nx = sub.add_parser("next", help="phase reached by the evidence and what the next one lacks")
+    _format_arg(nx)
+    nx.set_defaults(func=_next)
+
+    st = sub.add_parser("status", help="short summary for the user, in Portuguese")
+    st.set_defaults(func=_status)
+
+    vf = sub.add_parser("verify", help="run the project's verify command and record the result")
+    vf.add_argument("filter", nargs="?", help="passed to the command; a filtered run is not recorded")
+    vf.set_defaults(func=_verify)
+
     t = sub.add_parser("task", help="change the current task state")
     ts = t.add_subparsers(metavar="<action>")
+
+    s = ts.add_parser("phase", help="move to a phase (forward without its conditions records a skip)")
+    s.add_argument("phase", choices=task.PHASES)
+    s.set_defaults(func=_task_phase)
+
+    s = ts.add_parser("review", help="record the review verdict for the current code")
+    s.add_argument("verdict", choices=["approved", "changes"])
+    s.set_defaults(func=_task_review)
 
     s = ts.add_parser("start", help="start or resume the task of an issue")
     s.add_argument("ref", help="#12, owner/repo#12 or issue URL")
@@ -144,7 +163,7 @@ def _store(start: Path) -> Store:
     cfg, errors = config.check(path)
     if errors:
         raise _UsageError(f"config invalid, run makeitso config check: {errors[0]}")
-    return Store(config.repo_root(path), backlog.from_config(cfg))
+    return Store(config.repo_root(path), backlog.from_config(cfg), cfg)
 
 
 def _config_check(args: argparse.Namespace) -> int:
@@ -173,6 +192,68 @@ def _issue_show(args) -> int:
 def _show(args) -> int:
     _print(args.store_factory(Path.cwd()).load(), args.format)
     return OK
+
+
+def _next(args) -> int:
+    store = args.store_factory(Path.cwd())
+    _print(phases.next_info(store.load(), git.tree_or_none(store.root)), args.format)
+    return OK
+
+
+def _status(args) -> int:
+    store = args.store_factory(Path.cwd())
+    print("\n".join(phases.status_pt(store.load(), git.tree_or_none(store.root))))
+    return OK
+
+
+def _verify(args) -> int:
+    store = args.store_factory(Path.cwd())
+    state = store.load()
+    cfg = store.config.get("verify")
+    if not cfg:
+        raise _UsageError("no verify command in the config")
+    tree = None if args.filter else _tree(store)
+    log = store.task_dir() / "verify.log"
+    res = verify.run(cfg["command"], args.filter, store.root, cfg.get("timeout_s", 900), log)
+    if not res.ok:
+        print("\n".join(res.tail))
+    status = "pass" if res.ok else f"FAIL ({res.note or f'exit {res.code}'})"
+    if args.filter:
+        print(f"verify {args.filter}: {status} (filtered run, not recorded)")
+        return OK if res.ok else FAIL
+    state = store.save(phases.record_verify(state, tree, res.ok))
+    print(f"verify: {status}, recorded for tree {tree[:7]}; full log: {log}")
+    for w in phases.warnings(state, tree):
+        print(f"warning: {w}", file=sys.stderr)
+    return OK if res.ok else FAIL
+
+
+def _task_phase(args) -> int:
+    store = args.store_factory(Path.cwd())
+    state, gaps = phases.enter(store.load(), args.phase, git.tree_or_none(store.root))
+    store.save(state)
+    print(f"phase {args.phase}")
+    if gaps:
+        print(f"warning: entered {args.phase} without: {'; '.join(phases.describe(m) for m in gaps)}"
+              " (skip recorded)", file=sys.stderr)
+    return OK
+
+
+def _task_review(args) -> int:
+    store = args.store_factory(Path.cwd())
+    tree = _tree(store)
+    state = store.save(phases.record_review(store.load(), tree, args.verdict))
+    print(f"review {args.verdict} recorded for tree {tree[:7]}")
+    for w in phases.warnings(state, tree):
+        print(f"warning: {w}", file=sys.stderr)
+    return OK
+
+
+def _tree(store) -> str:
+    try:
+        return git.tree(store.root)
+    except git.GitError as exc:
+        raise _UsageError(f"needs a git repository: {exc}") from None
 
 
 def _task_start(args) -> int:

@@ -1,0 +1,99 @@
+import contextlib
+import io
+import json
+import os
+import sys
+import unittest
+from unittest import mock
+
+from makeitso.cli import main
+from makeitso.store import Store
+from tests.fake_github import FakeGitHub
+from tests.gitrepo import GitRepoCase
+
+CHECK = """import sys, os
+print("checking", *sys.argv[1:])
+for i in range(60):
+    print("line", i)
+sys.exit(1 if os.path.exists("flags/fail") else 0)
+"""
+
+
+class PhaseCommandsTest(GitRepoCase):
+    def setUp(self):
+        super().setUp()
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ["MAKEITSO_FORMAT"] = "json"
+        self.write(".gitignore", "flags/\n")
+        self.write("check.py", CHECK)
+        self.gh = FakeGitHub()
+        self.gh.add_issue(12, "Barra de vida")
+        self.cfg = {"version": 1, "backlog": {"type": "github"},
+                    "verify": {"command": f'"{sys.executable}" check.py', "timeout_s": 60}}
+        self.factory = lambda _start: Store(self.repo, self.gh.adapter(), self.cfg)
+        self.cli("task", "start", "#12", "--risk", "low")
+
+    def cli(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main(list(args), store_factory=self.factory)
+        return code, out.getvalue(), err.getvalue()
+
+    def next(self):
+        return json.loads(self.cli("next")[1])
+
+    def test_verify_pass_moves_evidence(self):
+        self.assertEqual(self.next()["reached"], "verify")
+        code, out, _ = self.cli("verify")
+        self.assertEqual(code, 0)
+        self.assertRegex(out, r"^verify: pass, recorded for tree [0-9a-f]{7}; full log: ")
+        self.assertNotIn("line 59", out)
+        self.assertEqual(self.next()["reached"], "review")
+        log = next((self.repo / ".makeitso").glob("*/verify.log")).read_text(encoding="utf-8")
+        self.assertIn("line 59", log)
+
+    def test_editing_code_makes_verify_stale(self):
+        self.cli("verify")
+        self.write("a.txt", "changed\n")
+        self.assertEqual(self.next()["reached"], "verify")
+        self.assertIn("verde, mas o código mudou depois", self.cli("status")[1])
+
+    def test_verify_fail_shows_tail_and_warns_on_second(self):
+        self.write("flags/fail", "")
+        code, out, err = self.cli("verify")
+        self.assertEqual(code, 1)
+        self.assertIn("line 59", out)
+        self.assertNotIn("line 19\n", out)  # only the last 40 lines
+        self.assertIn("FAIL (exit 1)", out)
+        self.assertEqual(err, "")
+        _, _, err = self.cli("verify")
+        self.assertIn("warning: verify failed 2 times in a row", err)
+
+    def test_filtered_verify_is_not_recorded(self):
+        code, out, _ = self.cli("verify", "player")
+        self.assertEqual(code, 0)
+        self.assertIn("checking player", (self.repo / ".makeitso").glob("*/verify.log").__next__().read_text())
+        self.assertIn("filtered run, not recorded", out)
+        self.assertNotIn("verify", json.loads(self.cli("show")[1]))
+
+    def test_phase_skip_and_review(self):
+        code, out, err = self.cli("task", "phase", "ship")
+        self.assertEqual((code, out), (0, "phase ship\n"))
+        self.assertIn("without: review approved on the current code (skip recorded)", err)
+        self.cli("verify")
+        self.assertIn("review approved recorded", self.cli("task", "review", "approved")[1])
+        self.assertEqual(self.next()["reached"], "ship")
+        self.assertEqual(self.cli("status")[1].splitlines()[-1], "pronta para entregar")
+        state = json.loads(self.cli("show")[1])
+        self.assertEqual(len(state["skips"]), 1)
+
+    def test_no_verify_command(self):
+        del self.cfg["verify"]
+        code, _, err = self.cli("verify")
+        self.assertEqual((code, err), (2, "makeitso: no verify command in the config\n"))
+
+
+if __name__ == "__main__":
+    unittest.main()

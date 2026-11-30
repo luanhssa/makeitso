@@ -48,7 +48,7 @@
       "required": ["sha", "ok", "at"],
       "additionalProperties": false,
       "properties": {
-        "sha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+        "sha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$", "description": "git tree of the working copy when it ran (makeitso.git.tree)" },
         "ok": { "type": "boolean" },
         "at": { "type": "string", "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$" },
         "fails_in_row": { "type": "integer", "minimum": 0 }
@@ -59,7 +59,7 @@
       "required": ["sha", "verdict", "at"],
       "additionalProperties": false,
       "properties": {
-        "sha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+        "sha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$", "description": "git tree of the working copy when it ran (makeitso.git.tree)" },
         "verdict": { "enum": ["approved", "changes"] },
         "at": { "type": "string", "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$" },
         "cycles": { "type": "integer", "minimum": 0 }
