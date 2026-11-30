@@ -1,0 +1,11 @@
+{
+  "name": "makeitso",
+  "owner": { "name": "Luan Almeida" },
+  "plugins": [
+    {
+      "name": "makeitso",
+      "source": "./",
+      "description": "Task workflow for Claude Code: from issue to merged pull request, with phases, verification, review and gates."
+    }
+  ]
+}

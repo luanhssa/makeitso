@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Runs the makeitso CLI with the first Python 3.9+ it finds.
+# MAKEITSO_PYTHON overrides the search (for example "py -3").
+set -u
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+for py in "${MAKEITSO_PYTHON:-}" python3 python "py -3"; do
+  [ -n "$py" ] || continue
+  # The check also skips the Microsoft Store stub, which exits non-zero.
+  if $py -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+    exec $py -I "$root/src/run.py" "$@"
+  fi
+done
+echo "makeitso: needs Python 3.9 or newer (python3, python or py -3)" >&2
+exit 127

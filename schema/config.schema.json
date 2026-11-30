@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "makeitso project config (.claude/makeitso.json)",
+  "type": "object",
+  "required": ["version", "backlog", "verify"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1, "description": "Config format version." },
+    "backlog": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "description": "Where tasks come from. github uses gh; jira uses the REST API with a token from .env.",
+      "properties": {
+        "type": { "enum": ["github", "jira"] },
+        "repo": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", "description": "github: owner/name. Default: the origin remote." },
+        "site": { "type": "string", "pattern": "^[A-Za-z0-9.-]+$", "description": "jira: host, such as acme.atlassian.net." },
+        "project": { "type": "string", "pattern": "^[A-Z][A-Z0-9]+$", "description": "jira: project key, such as APP." }
+      }
+    },
+    "base_branch": { "type": "string", "minLength": 1, "description": "Branch PRs target. Default: the remote default branch." },
+    "verify": {
+      "type": "object",
+      "required": ["command"],
+      "additionalProperties": false,
+      "description": "The project's deterministic check, run by makeitso verify.",
+      "properties": {
+        "command": { "type": "string", "minLength": 1 },
+        "timeout_s": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "gates": {
+      "type": "array",
+      "description": "Extra checks a PR needs when it touches these paths.",
+      "items": {
+        "type": "object",
+        "required": ["name", "paths"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "paths": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+          "role": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "Role that records the result with gate pass|fail." }
+        }
+      }
+    },
+    "roles": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Project files with what is specific to each role.",
+      "properties": {
+        "gd": { "type": "string", "minLength": 1 },
+        "qa": { "type": "string", "minLength": 1 },
+        "art": { "type": "string", "minLength": 1 },
+        "art-inspect": { "type": "string", "minLength": 1 },
+        "mkt": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://raw.githubusercontent.com/luanhssa/makeitso/main/schema/config.schema.json",
+  "version": 1,
+  "backlog": { "type": "github" },
+  "base_branch": "main",
+  "verify": { "command": "bash scripts/check.sh", "timeout_s": 900 },
+  "gates": [
+    { "name": "art-inspect", "paths": ["game/assets/**", "game/scenes/ui/**"], "role": "art-inspect" }
+  ],
+  "roles": { "qa": "docs/roles/qa.md" }
+}
