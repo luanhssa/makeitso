@@ -1,0 +1,33 @@
+---
+name: plan
+description: Writes the plan of a makeitso task as small vertical steps in the task state, each with its files and check, so an agent can run it without making decisions. Use after the brief, or when review findings or accepted PR comments add work.
+user-invocable: false
+---
+
+# Plan
+
+Read the brief and the current state with `makeitso show`. Ask about architecture only when there is a real
+decision with a trade-off; otherwise decide and give the reason in one line, naming the alternative you dropped.
+
+## Steps
+
+Each step is recorded with
+`makeitso task step add "<what to do>" --files <path,path> --check <verify filter>`:
+
+- Small and vertical: it leaves the project working, fits one commit and has its own check.
+- The title says exactly what changes, in short English. Name signatures and the file to imitate when there is
+  one.
+- `--files`: the exact files the step touches. A file not listed is out of the step.
+- `--check`: the filter for `makeitso verify` that proves the step. Tests come in the same step as the code.
+- A change of text or a number: one step per item, with the current text and the new one.
+
+Low risk: one or two steps are enough. Steps that need more than a title (a long before/after, a tricky
+signature) carry that detail in the implementer prompt, not in a file.
+
+Work added later (review findings, accepted PR comments) becomes new steps the same way, and the task goes
+back with `makeitso task phase implement`.
+
+## Before moving on
+
+`makeitso next` must show `implement` as reached. High risk: show the user a summary of up to 10 lines
+(approach, steps, risks) and ask for approval once.

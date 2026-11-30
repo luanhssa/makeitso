@@ -1,0 +1,70 @@
+---
+name: makeitso
+description: Runs a task from an issue to a pull request - questions the why, writes a brief and a plan, delegates the edits, verifies, reviews and ships. Use when the user gives an issue to do (number, URL or Jira key) or asks to continue the current task.
+argument-hint: <#issue | URL | APP-123 | empty to continue>
+---
+
+# makeitso
+
+Input: `$ARGUMENTS`. Empty: continue the current task (the session context says which); none either: ask which issue and stop.
+
+You judge: question, decide, plan and review. Agents do the volume work. The state lives in the issue and is
+changed only through the `makeitso` CLI; never keep your own state files. Talk to the user in Brazilian
+Portuguese; keep agent prompts in short English.
+
+## Rules
+
+- Process in proportion to risk (`makeitso:triage`). No ceremony on a trivial task.
+- At most one round of questions before the plan, with `AskUserQuestion` (up to 4 questions, your
+  recommendation first). What stays open becomes an explicit assumption in the brief.
+- Deterministic work never goes through a model: `makeitso verify`, `makeitso next`, `makeitso ship`.
+- Agent prompts are minimal: paths, step ids and the request. Nothing from the conversation.
+- Search and reading of large material go to `makeitso:explorer`; edits go to `makeitso:implementer`, except
+  trivial ones (1 file, up to 3 edits, no new test), which you make yourself.
+- Never use `Explore` or `general-purpose` in this flow.
+- The project's own rules (CLAUDE.md, AGENTS.md, files listed in `.claude/makeitso.json` under `roles`) win over
+  this skill where they are stricter.
+
+## Stop and ask the user
+
+Even mid-phase, stop when:
+- `makeitso verify` fails twice in a row;
+- the plan does not fit the real code and the way out changes architecture or scope;
+- the change touches what `git revert` cannot undo (files outside git, accounts, external services, user data)
+  or secrets;
+- a project rule or design document must change for the task to close.
+
+## Flow
+
+The phases are free: `makeitso next` says which phase the evidence reaches and what the next one lacks. Move
+with `makeitso task phase <phase>`; moving forward without the conditions records a skip, so do it only on
+purpose.
+
+1. **Start.** `makeitso issue show <ref>` (issue, parent, children, related). A question that asks for no code
+   change: answer it with files cited and stop. Otherwise create or reuse the branch `<type>/<id>-<slug>` from
+   the updated base (keep the current branch if it is already a work branch), then
+   `makeitso task start <ref> --risk <risk>` with the risk from `makeitso:triage`. Say the risk and why in one
+   line. Work already on the branch that you did not make: run `/makeitso:check` instead.
+2. **Brief** (medium and high risk). Fill what the issue, the code and the docs answer; question the rest:
+   why the task exists, how the user notices it worked, contradictions with related issues and current
+   behavior, acceptance criteria that can be checked, out of scope. Record it with
+   `makeitso task brief --goal "..." --criterion "..." --out "..."` (repeat `--criterion`/`--out`).
+   A brief from `/makeitso:refine` is already in the state: ask only what is still open.
+3. **Plan.** Follow `makeitso:plan`. High risk: show a summary of up to 10 lines and ask for approval once.
+4. **Implement.** Trivial: edit yourself, `makeitso verify <filter>`, `makeitso task step done <id>`. Otherwise
+   call `makeitso:implementer` with the repo path, the branch, the step ids and only the notes the steps do
+   not carry. When
+   it returns: a deviation within the plan's intent is fine (adjust the step); one that changes architecture or
+   scope goes to the user; a failed check goes back to it with only the failing lines.
+5. **Verify.** `makeitso verify` with no filter. This is your independent proof.
+6. **Review.** Follow `makeitso:review`. At most 2 cycles of findings, then take it to the user.
+7. **Ship.** Write the PR body to a temporary file in Portuguese: **Problema**, **O que mudou** (up to 5
+   lines), **Como validar** (3 to 6 lines), or the repo's PR template if it has one. Then
+   `makeitso ship --title "<type>: <summary in Portuguese>" --body-file <file>`; it pushes, adds its section and
+   the closing line, and lists what is missing. A missing gate: run the role file from `roles` in the config
+   and record it with `makeitso task gate <name> pass|fail --note "..."`, or ask the user.
+8. **Report** to the user in up to 8 lines: PR link, verify result, findings accepted and refused, how to
+   validate. `makeitso status` gives the summary lines.
+
+If the user reports a problem after delivery, ask one question about how they reproduced it before digging.
+PR comments: `/makeitso:feedback`.

@@ -3,14 +3,18 @@
 A Claude Code plugin that takes a task from an issue to a merged pull request. A script holds the state
 and the rules; hooks remind the agent at the right moments; skills are left for the parts that need judgment.
 
-> Status: early. This is the plugin skeleton. The plan, in Portuguese, is in [docs/plano.md](docs/plano.md).
+> Status: early, not yet used on a real project. The plan, in Portuguese, is in [docs/plano.md](docs/plano.md).
 
 ## What it will do
 
 - `/makeitso <issue>` runs a task through phases (intake, brief, plan, implement, verify, review, ship),
   with the phase order set by the task's risk.
-- `/makeitso:refine`, `/makeitso:check` and `/makeitso:feedback` refine an issue, check a task's state and
-  handle pull request comments.
+- `/makeitso:refine`, `/makeitso:check` and `/makeitso:feedback` refine an issue, adopt work already in
+  progress and handle pull request comments.
+- Judgment skills the flow loads on its own: `triage` (risk and size), `plan` (steps in the state) and
+  `review` (findings and verdict for the current code).
+- Agents: `explorer` (Sonnet, read-only), `implementer` (Sonnet, one commit per step) and `reviewer`
+  (Opus, read-only, gets only the brief, for high-risk tasks).
 - The `makeitso` script keeps the task state in a comment on the issue, so any machine can pick the task up,
   and validates every write.
 - Hooks remind instead of block: the current task and next step when a session starts, a note when a session
@@ -107,7 +111,8 @@ data as JSON in fewer tokens for the agent. Use `--format json`, or set `MAKEITS
 python -m unittest discover -s tests -t .
 ```
 
-Python standard library only. CI runs on Ubuntu, Windows and macOS with Python 3.9 and the latest.
+Python standard library only. CI runs on Ubuntu and Windows with Python 3.9 and the latest; macOS is tested
+locally.
 
 ## License
 
