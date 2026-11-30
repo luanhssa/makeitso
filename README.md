@@ -80,6 +80,22 @@ goes on. They read only the local cache, and a repo without `.claude/makeitso.js
 - **PreToolUse**: the first `gh pr create` of a session is turned back with a pointer to `makeitso ship`;
   running it again goes through.
 
+## Ship
+
+```
+makeitso ship --title "feat: barra de vida" --body-file pr.md
+makeitso pr feedback [number]
+makeitso task gate <name> pass|fail [--note "..."]
+```
+
+`ship` pushes the branch and opens the pull request, or updates it if it is already open. The agent writes the
+content (`--body-file`); makeitso appends its own section in Portuguese: verify and review on the pushed code,
+open findings and bugs, gates whose paths the branch touches and that did not pass, skipped phases, and
+`Closes #N`. Nothing blocks: what is missing goes into the PR and into the command output.
+
+`pr feedback` lists what still asks for attention: failed checks, unresolved review threads, reviews and
+comments, without bots.
+
 ## Output format
 
 `makeitso show` and `makeitso issue show` print [TOON](https://github.com/toon-format/toon) by default: the same

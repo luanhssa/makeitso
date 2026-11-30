@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-from makeitso import __version__, backlog, config, git, hooks, phases, task, toon, verify
+from makeitso import __version__, backlog, config, forge, git, hooks, phases, ship, task, toon, verify
 from makeitso.backlog import BacklogError
 from makeitso.store import ConflictError, NoTaskError, Store
 
@@ -20,7 +20,7 @@ FORMAT_ENV = "MAKEITSO_FORMAT"
 OK, FAIL, USAGE, CONFLICT, UNREACHABLE = 0, 1, 2, 3, 4
 
 
-def main(argv: Optional[List[str]] = None, store_factory=None) -> int:
+def main(argv: Optional[List[str]] = None, store_factory=None, prs_factory=None, repo_factory=None) -> int:
     if sys.version_info < MIN_PYTHON:
         print("makeitso: needs Python 3.9 or newer", file=sys.stderr)
         return 127
@@ -33,6 +33,8 @@ def main(argv: Optional[List[str]] = None, store_factory=None) -> int:
         parser.print_help()
         return USAGE
     args.store_factory = store_factory or _store
+    args.prs_factory = prs_factory or forge.GitHubPRs
+    args.repo_factory = repo_factory or git.Repo
     try:
         return args.func(args)
     except (NoTaskError, task.TaskError) as exc:
@@ -41,8 +43,10 @@ def main(argv: Optional[List[str]] = None, store_factory=None) -> int:
         return _err(exc, CONFLICT)
     except BacklogError as exc:
         return _err(exc, UNREACHABLE)
-    except _UsageError as exc:
+    except (_UsageError, ship.ShipError) as exc:
         return _err(exc, USAGE)
+    except git.GitError as exc:
+        return _err(exc, FAIL)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -79,8 +83,27 @@ def _parser() -> argparse.ArgumentParser:
     vf.add_argument("filter", nargs="?", help="passed to the command; a filtered run is not recorded")
     vf.set_defaults(func=_verify)
 
+    sh = sub.add_parser("ship", help="push, open or update the pull request, say what is missing")
+    sh.add_argument("--title", help="PR title, e.g. 'feat: barra de vida' (default: issue title)")
+    sh.add_argument("--body-file", type=Path, help="PR content written by the agent; makeitso adds its section")
+    _format_arg(sh)
+    sh.set_defaults(func=_ship)
+
+    pr = sub.add_parser("pr", help="the task's pull request")
+    prs = pr.add_subparsers(metavar="<action>")
+    fb = prs.add_parser("feedback", help="human comments, open threads and failed checks")
+    fb.add_argument("number", nargs="?", type=int, help="default: the PR of the current branch")
+    _format_arg(fb)
+    fb.set_defaults(func=_pr_feedback)
+
     t = sub.add_parser("task", help="change the current task state")
     ts = t.add_subparsers(metavar="<action>")
+
+    s = ts.add_parser("gate", help="record a project gate result for the current code")
+    s.add_argument("name")
+    s.add_argument("result", choices=["pass", "fail"])
+    s.add_argument("--note")
+    s.set_defaults(func=_task_gate)
 
     s = ts.add_parser("phase", help="move to a phase (forward without its conditions records a skip)")
     s.add_argument("phase", choices=task.PHASES)
@@ -250,6 +273,43 @@ def _task_review(args) -> int:
     print(f"review {args.verdict} recorded for tree {tree[:7]}")
     for w in phases.warnings(state, tree):
         print(f"warning: {w}", file=sys.stderr)
+    return OK
+
+
+def _ship(args) -> int:
+    store = args.store_factory(Path.cwd())
+    body = None
+    if args.body_file:
+        try:
+            body = args.body_file.read_text(encoding="utf-8-sig")
+        except OSError as exc:
+            raise _UsageError(f"cannot read {args.body_file}: {exc.strerror}") from None
+    report = ship.ship(store, args.prs_factory(), args.repo_factory(store.root), args.title, body)
+    _print(report, args.format)
+    return OK
+
+
+def _pr_feedback(args) -> int:
+    prs = args.prs_factory()
+    number = args.number
+    if number is None:
+        store = args.store_factory(Path.cwd())
+        found = prs.find(args.repo_factory(store.root).branch())
+        if found is None:
+            raise _UsageError("no open pull request for this branch")
+        number = found["number"]
+    _print(prs.feedback(number), args.format)
+    return OK
+
+
+def _task_gate(args) -> int:
+    store = args.store_factory(Path.cwd())
+    names = [g["name"] for g in store.config.get("gates", [])]
+    if args.name not in names:
+        raise _UsageError(f"no gate {args.name} in the config" + (f" (gates: {', '.join(names)})" if names else ""))
+    tree = _tree(store)
+    store.save(ship.record_gate(store.load(), args.name, tree, args.result == "pass", args.note))
+    print(f"gate {args.name} {args.result} recorded for tree {tree[:7]}")
     return OK
 
 

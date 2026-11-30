@@ -1,0 +1,254 @@
+import contextlib
+import io
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from makeitso import forge, phases, ship, task
+from makeitso.cli import main
+from makeitso.store import Store
+from tests.fake_github import REPO, FakeGitHub
+
+HEAD = "a" * 40
+CFG = {"version": 1, "backlog": {"type": "github"}, "base_branch": "main",
+       "verify": {"command": "bash check.sh"},
+       "gates": [{"name": "art-inspect", "paths": ["game/assets/**", "game/ui/*.tscn"], "role": "art-inspect"}]}
+
+
+class FakeRepo:
+    def __init__(self, branch="feat/barra", changed=(), dirty=False):
+        self._branch, self.changed, self._dirty, self.pushed = branch, list(changed), dirty, []
+
+    def branch(self):
+        return self._branch
+
+    def head_tree(self):
+        return HEAD
+
+    def dirty(self):
+        return self._dirty
+
+    def changed_files(self, base):
+        return self.changed
+
+    def push(self, branch):
+        self.pushed.append(branch)
+
+
+class FakePRs:
+    def __init__(self):
+        self.repo = REPO
+        self.prs = {}
+
+    def find(self, branch):
+        return next((dict(p) for p in self.prs.values() if p["branch"] == branch), None)
+
+    def create(self, title, branch, base, body):
+        n = 100 + len(self.prs)
+        self.prs[n] = {"number": n, "url": f"https://github.com/{REPO}/pull/{n}", "title": title,
+                       "branch": branch, "base": base, "body": body}
+        return dict(self.prs[n])
+
+    def update(self, number, body, title=None):
+        self.prs[number]["body"] = body
+        if title:
+            self.prs[number]["title"] = title
+        return dict(self.prs[number])
+
+
+class GlobTest(unittest.TestCase):
+    def test_patterns(self):
+        r = ship.glob_regex
+        self.assertTrue(r("game/assets/**").match("game/assets/a/b.png"))
+        self.assertFalse(r("game/assets/**").match("game/assetsx/b.png"))
+        self.assertTrue(r("**/*.gd").match("player.gd"))
+        self.assertTrue(r("**/*.gd").match("game/x/player.gd"))
+        self.assertFalse(r("game/*.gd").match("game/x/player.gd"))
+        self.assertTrue(r("a?.txt").match("ab.txt"))
+
+
+class GatesTest(unittest.TestCase):
+    def state(self):
+        return task.new(f"{REPO}#12", "Barra", "medium")
+
+    def test_pending_until_passed_on_this_code(self):
+        changed = ["game/assets/hp.png", "game/player.gd"]
+        g = ship.pending_gates(CFG, self.state(), changed, HEAD)
+        self.assertEqual(g, [{"name": "art-inspect", "role": "art-inspect", "files": ["game/assets/hp.png"],
+                              "why": "never ran"}])
+        s = ship.record_gate(self.state(), "art-inspect", "b" * 40, True, None)
+        self.assertEqual(ship.pending_gates(CFG, s, changed, HEAD)[0]["why"], "ran on other code")
+        s = ship.record_gate(s, "art-inspect", HEAD, False, "cor errada")
+        self.assertEqual(ship.pending_gates(CFG, s, changed, HEAD)[0]["why"], "failed")
+        s = ship.record_gate(s, "art-inspect", HEAD, True, None)
+        self.assertEqual(ship.pending_gates(CFG, s, changed, HEAD), [])
+        self.assertEqual(len(s["gates"]), 1)
+
+    def test_untouched_paths_need_no_gate(self):
+        self.assertEqual(ship.pending_gates(CFG, self.state(), ["game/player.gd"], HEAD), [])
+
+
+class BodyTest(unittest.TestCase):
+    def test_closing_line(self):
+        self.assertEqual(ship.closing_line("acme/game#12", "acme/game"), "Closes #12")
+        self.assertEqual(ship.closing_line("acme/backlog#12", "acme/game"), "Closes acme/backlog#12")
+        self.assertEqual(ship.closing_line("APP-12", "acme/game"), "Tarefa: APP-12")
+
+    def test_compose_replaces_old_section(self):
+        body = ship.compose("## Problema\nx", "<!-- makeitso:pr -->\nold\n<!-- /makeitso:pr -->")
+        body = ship.compose(body, "<!-- makeitso:pr -->\nnew\n<!-- /makeitso:pr -->")
+        self.assertEqual(body, "## Problema\nx\n\n<!-- makeitso:pr -->\nnew\n<!-- /makeitso:pr -->\n")
+
+    def test_section_in_portuguese(self):
+        s = task.new(f"{REPO}#12", "Barra", "medium")
+        s = phases.record_verify(s, HEAD, True)
+        s = phases.record_review(s, "b" * 40, "approved")
+        s = task.add_finding(s, "null check", "major", None)
+        s, _ = phases.enter(s, "ship", HEAD)
+        gates = [{"name": "art-inspect", "role": "", "files": ["a", "b", "c", "d"], "why": "never ran"}]
+        text = ship.section(s, HEAD, gates, REPO)
+        self.assertIn("- Verify: verde no código deste PR", text)
+        self.assertIn("- Revisão: aprovada, mas **em outro código**", text)
+        self.assertIn("- Achados abertos: 1. null check", text)
+        self.assertIn("- Portão **art-inspect** não rodou (mexe em `a`, `b`, `c` e mais 1)", text)
+        self.assertIn("- Fases puladas: entrada → entrega", text)
+        self.assertTrue(text.endswith("Closes #12\n<!-- /makeitso:pr -->"))
+
+
+class ShipCommandTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ["MAKEITSO_FORMAT"] = "json"
+        self.gh = FakeGitHub()
+        self.gh.add_issue(12, "Barra de vida")
+        self.store = Store(self.root, self.gh.adapter(), CFG)
+        self.prs = FakePRs()
+        self.repo = FakeRepo(changed=["game/assets/hp.png"])
+        self.cli("task", "start", "#12")
+
+    def cli(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main(list(args), store_factory=lambda _s: self.store, prs_factory=lambda: self.prs,
+                        repo_factory=lambda _root: self.repo)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_first_ship_opens_pr_with_whats_missing(self):
+        self.cli("task", "brief", "--goal", "Mostrar a vida")
+        code, out, _ = self.cli("ship", "--title", "feat: barra de vida")
+        self.assertEqual(code, 0)
+        report = json.loads(out)
+        self.assertEqual(report["pr"], 100)
+        self.assertTrue(report["created"])
+        self.assertEqual(report["missing"], ["verify green on the pushed code", "review approved on the current code",
+                                             "gate art-inspect (never ran)"])
+        pr = self.prs.prs[100]
+        self.assertEqual((pr["title"], pr["branch"], pr["base"]), ("feat: barra de vida", "feat/barra", "main"))
+        self.assertTrue(pr["body"].startswith("## Objetivo\nMostrar a vida\n"))
+        self.assertIn("- Verify: **não rodou**", pr["body"])
+        self.assertEqual(self.repo.pushed, ["feat/barra"])
+        state = self.store.load()
+        self.assertEqual((state["phase"], state["task"]["branch"]), ("ship", "feat/barra"))
+        self.assertEqual(state["skips"][0]["to"], "ship")
+
+    def test_second_ship_updates_and_keeps_agent_text(self):
+        body = self.root / "pr.md"
+        body.write_text("## Problema\nA vida não aparece.\n", encoding="utf-8")
+        self.cli("ship", "--body-file", str(body))
+        self.store.save(phases.record_verify(self.store.load(), HEAD, True))
+        code, out, _ = self.cli("ship")
+        report = json.loads(out)
+        self.assertFalse(report["created"])
+        text = self.prs.prs[100]["body"]
+        self.assertTrue(text.startswith("## Problema\nA vida não aparece.\n\n<!-- makeitso:pr -->"))
+        self.assertEqual(text.count("<!-- makeitso:pr -->"), 1)
+        self.assertIn("- Verify: verde no código deste PR", text)
+        self.assertEqual(self.prs.prs[100]["title"], "Barra de vida")
+
+    def test_ready_ship_has_nothing_missing(self):
+        self.repo.changed = ["game/player.gd"]
+        s = phases.record_verify(self.store.load(), HEAD, True)
+        self.store.save(phases.record_review(s, HEAD, "approved"))
+        report = json.loads(self.cli("ship")[1])
+        self.assertEqual(report["missing"], [])
+        self.assertEqual(self.store.load()["skips"], [])
+
+    def test_dirty_tree_warns(self):
+        self.repo._dirty = True
+        self.assertEqual(json.loads(self.cli("ship")[1])["warning"], "uncommitted changes are not in the PR")
+
+    def test_refuses_base_branch(self):
+        self.repo._branch = "main"
+        code, _, err = self.cli("ship")
+        self.assertEqual(code, 2)
+        self.assertIn("ship runs from the task branch", err)
+        self.assertEqual(self.repo.pushed, [])
+
+    def test_gate_command(self):
+        code, _, err = self.cli("task", "gate", "nope", "pass")
+        self.assertEqual(code, 2)
+        self.assertIn("gates: art-inspect", err)
+
+
+class FeedbackTest(unittest.TestCase):
+    def api(self, method, path, body):
+        self.assertEqual((method, path), ("POST", "graphql"))
+        human = {"login": "luan", "__typename": "User"}
+        bot = {"login": "github-actions", "__typename": "Bot"}
+        return {"data": {"repository": {"pullRequest": {
+            "comments": {"nodes": [{"author": human, "body": "testei, ok ", "url": "u1"},
+                                   {"author": {"login": "x[bot]", "__typename": "User"}, "body": "deploy", "url": "u2"}]},
+            "reviews": {"nodes": [{"author": human, "state": "COMMENTED", "body": "", "url": "u3"},
+                                  {"author": human, "state": "CHANGES_REQUESTED", "body": "", "url": "u4"}]},
+            "reviewThreads": {"nodes": [
+                {"isResolved": True, "isOutdated": False, "path": "a.gd", "line": 1,
+                 "comments": {"nodes": [{"author": human, "body": "old", "url": "t1"}]}},
+                {"isResolved": False, "isOutdated": False, "path": "b.gd", "line": 9,
+                 "comments": {"nodes": [{"author": human, "body": "nome ruim", "url": "t2"},
+                                        {"author": bot, "body": "lint", "url": "t3"}]}},
+                {"isResolved": False, "isOutdated": False, "path": "c.gd", "line": 2,
+                 "comments": {"nodes": [{"author": bot, "body": "lint", "url": "t4"}]}}]},
+            "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [
+                {"__typename": "CheckRun", "name": "test", "conclusion": "FAILURE", "detailsUrl": "c1"},
+                {"__typename": "CheckRun", "name": "lint", "conclusion": "SUCCESS", "detailsUrl": "c2"},
+                {"__typename": "StatusContext", "context": "ci/x", "state": "ERROR", "targetUrl": "c3"}]}}}}]},
+        }}}}
+
+    def test_filters_bots_resolved_and_empty(self):
+        fb = forge.GitHubPRs(REPO, api=self.api).feedback(7)
+        self.assertEqual(fb["comments"], [{"author": "luan", "body": "testei, ok", "url": "u1"}])
+        self.assertEqual([r["url"] for r in fb["reviews"]], ["u4"])
+        self.assertEqual(fb["threads"], [{"path": "b.gd", "line": 9, "outdated": False,
+                                          "comments": [{"author": "luan", "body": "nome ruim"}], "url": "t2"}])
+        self.assertEqual([c["name"] for c in fb["failed_checks"]], ["test", "ci/x"])
+        self.assertEqual(forge.summary(fb), ["2 failed checks", "1 open threads", "1 reviews", "1 comments"])
+
+
+class PRsApiTest(unittest.TestCase):
+    def test_find_create_update(self):
+        calls = []
+
+        def api(method, path, body):
+            calls.append((method, path, body))
+            if method == "GET":
+                return []
+            return {"number": 5, "html_url": "https://github.com/acme/game/pull/5", "body": body["body"], "title": "t"}
+
+        prs = forge.GitHubPRs("acme/game", api=api)
+        self.assertIsNone(prs.find("feat/x"))
+        self.assertEqual(calls[0][1], "repos/acme/game/pulls?state=open&head=acme:feat/x")
+        self.assertEqual(prs.create("t", "feat/x", "main", "b")["number"], 5)
+        prs.update(5, "b2")
+        self.assertEqual(calls[-1], ("PATCH", "repos/acme/game/pulls/5", {"body": "b2"}))
+
+
+if __name__ == "__main__":
+    unittest.main()

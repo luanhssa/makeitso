@@ -47,3 +47,32 @@ def tree_or_none(root: Path) -> Optional[str]:
         return tree(root)
     except GitError:
         return None
+
+
+class Repo:
+    """Git commands ship needs. Tests replace it with a fake."""
+
+    def __init__(self, root: Path):
+        self.root = root
+
+    def branch(self) -> str:
+        return _git(self.root, "rev-parse", "--abbrev-ref", "HEAD")
+
+    def head_tree(self) -> str:
+        return _git(self.root, "rev-parse", "HEAD^{tree}")
+
+    def dirty(self) -> bool:
+        return bool(_git(self.root, "status", "--porcelain", "--untracked-files=no"))
+
+    def changed_files(self, base: str) -> list:
+        """Files changed on this branch since it left base (origin/base when it exists)."""
+        for ref in (f"origin/{base}", base):
+            try:
+                out = _git(self.root, "diff", "--name-only", f"{ref}...HEAD")
+            except GitError:
+                continue
+            return [line for line in out.splitlines() if line]
+        raise GitError(f"base branch {base} not found")
+
+    def push(self, branch: str) -> None:
+        _git(self.root, "push", "-u", "origin", branch)
