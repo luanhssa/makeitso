@@ -69,6 +69,17 @@ makeitso verify [filter]   # runs verify.command; only the unfiltered run is rec
 makeitso task review approved|changes
 ```
 
+## Reminders
+
+The plugin's hooks never block for good. Each reminder is given once per session and situation, then the agent
+goes on. They read only the local cache, and a repo without `.claude/makeitso.json` costs one quick bash check.
+
+- **SessionStart**: the current task, the phase the evidence reaches, what the next one lacks, and the rules.
+- **Stop**: once, if the code changed after the last `makeitso verify`, if steps are done and verify never ran,
+  or if implementation stopped with steps still open.
+- **PreToolUse**: the first `gh pr create` of a session is turned back with a pointer to `makeitso ship`;
+  running it again goes through.
+
 ## Output format
 
 `makeitso show` and `makeitso issue show` print [TOON](https://github.com/toon-format/toon) by default: the same

@@ -1,0 +1,27 @@
+{
+  "description": "makeitso reminders: task context at start, one reminder before stopping, ship instead of gh pr create.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/makeitso-hook\" session-start", "timeout": 15 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/makeitso-hook\" stop", "timeout": 15 }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/makeitso-hook\" pre-tool-use", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

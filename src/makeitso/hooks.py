@@ -1,0 +1,127 @@
+"""Claude Code hooks. They only remind: each reminder fires once and then lets the agent go on.
+
+Hooks never touch the network (they read the local cache) and never fail the session: any error
+means no output. Without .claude/makeitso.json in the repo they return at once.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Callable, List, Optional, Tuple
+
+from makeitso import config, git, phases
+from makeitso.store import Store
+
+EVENTS = ("session-start", "stop", "pre-tool-use")
+KEEP_SESSIONS = 5
+GH_PR_CREATE = re.compile(r"(^|[;&|\s(])gh\s+pr\s+create\b")
+
+RULES = (
+    "Rules: record progress with `makeitso task ...` (steps, findings, bugs, phase); "
+    "run `makeitso verify` before review; open the pull request with `makeitso ship`; "
+    "`makeitso next` says what is missing."
+)
+
+
+def run(event: str, payload: dict, tree_fn: Callable[[Path], Optional[str]] = git.tree_or_none) -> Optional[dict]:
+    """Return the JSON Claude Code expects on stdout, or None for no output."""
+    cwd = Path(payload.get("cwd") or ".")
+    path = config.find_config(cwd)
+    if path is None:
+        return None
+    root = config.repo_root(path)
+    store = Store(root, backlog=None)  # cache only
+    if event == "session-start":
+        return _session_start(store, tree_fn)
+    if event == "stop":
+        return _stop(store, payload, tree_fn)
+    if event == "pre-tool-use":
+        return _pre_tool_use(store, payload)
+    return None
+
+
+def _session_start(store: Store, tree_fn) -> dict:
+    state = store.cached()
+    if state is None:
+        text = "makeitso: no current task in this repo. Start one with `makeitso task start <issue>`.\n" + RULES
+    else:
+        info = phases.next_info(state, tree_fn(store.root))
+        lines = [f"makeitso: task {info['ref']} \"{state['task']['title']}\", phase {info['phase']}, "
+                 f"evidence reaches {info['reached']}."]
+        if "next" in info:
+            lack = "; ".join(info["missing"]) or "nothing"
+            lines.append(f"Next phase: {info['next']}; missing: {lack}.")
+        lines += [f"Warning: {w}." for w in info["warnings"]]
+        lines.append(RULES)
+        text = "\n".join(lines)
+    return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}
+
+
+def stop_reminders(state: dict, tree: Optional[str]) -> List[Tuple[str, str]]:
+    """(signature, message) pairs. The signature changes only when the situation does."""
+    out = []
+    pos = phases.PHASES.index(state["phase"])
+    v = state.get("verify")
+    if tree and pos >= phases.PHASES.index("implement"):
+        if v is None and state["steps"] and any(s["done"] for s in state["steps"]):
+            out.append(("no-verify", "steps are done but `makeitso verify` never ran"))
+        elif v is not None and v["sha"] != tree:
+            out.append((f"stale-verify:{v['sha']}", "the code changed after the last `makeitso verify`"))
+    if state["phase"] == "implement":
+        open_steps = [s["id"] for s in state["steps"] if not s["done"]]
+        done = len(state["steps"]) - len(open_steps)
+        if open_steps and done:
+            ids = ",".join(map(str, open_steps))
+            out.append((f"open-steps:{ids}", f"steps {ids} are still open; mark finished ones with "
+                                              "`makeitso task step done <id>`"))
+    return out
+
+
+def _stop(store: Store, payload: dict, tree_fn) -> Optional[dict]:
+    if payload.get("stop_hook_active"):
+        return None
+    state = store.cached()
+    if state is None:
+        return None
+    pending = _unwarned(store, payload, stop_reminders(state, tree_fn(store.root)))
+    if not pending:
+        return None
+    reason = "makeitso reminder: " + "; ".join(pending) + ". Fix it, or stop again if this is intended."
+    return {"decision": "block", "reason": reason}
+
+
+def _pre_tool_use(store: Store, payload: dict) -> Optional[dict]:
+    if payload.get("tool_name") != "Bash":
+        return None
+    command = str((payload.get("tool_input") or {}).get("command", ""))
+    if not GH_PR_CREATE.search(command) or store.cached() is None:
+        return None
+    if not _unwarned(store, payload, [("gh-pr-create", "")]):
+        return None
+    reason = ("makeitso: open the pull request with `makeitso ship`, which writes what is missing in the "
+              "PR body. To use gh pr create anyway, run the same command again.")
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                   "permissionDecisionReason": reason}}
+
+
+def _unwarned(store: Store, payload: dict, reminders: List[Tuple[str, str]]) -> List[str]:
+    """Messages not yet given in this session; remembers them as given."""
+    if not reminders:
+        return []
+    session = str(payload.get("session_id") or "unknown")
+    path = store.task_dir() / "hooks.json"
+    try:
+        seen = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        seen = {}
+    given = seen.get(session, [])
+    fresh = [(sig, msg) for sig, msg in reminders if sig not in given]
+    if not fresh:
+        return []
+    seen.pop(session, None)
+    seen[session] = given + [sig for sig, _ in fresh]
+    seen = dict(list(seen.items())[-KEEP_SESSIONS:])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(seen), encoding="utf-8")
+    return [msg for _, msg in fresh]

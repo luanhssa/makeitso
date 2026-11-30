@@ -82,6 +82,14 @@ class Store:
         self._save_cache(ref, created.id, created.body, state, pending=False)
         return state, True
 
+    def cached(self) -> Optional[dict]:
+        """Local copy of the current task, without touching the network. None when there is none."""
+        try:
+            ref = self.current()
+        except NoTaskError:
+            return None
+        return self._read_cache(ref).get("state")
+
     def load(self) -> dict:
         """State of the current task, refreshed from the issue when it is reachable."""
         ref = self.current()

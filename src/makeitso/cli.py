@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-from makeitso import __version__, backlog, config, git, phases, task, toon, verify
+from makeitso import __version__, backlog, config, git, hooks, phases, task, toon, verify
 from makeitso.backlog import BacklogError
 from makeitso.store import ConflictError, NoTaskError, Store
 
@@ -140,6 +140,10 @@ def _parser() -> argparse.ArgumentParser:
 
     s = ts.add_parser("drop-local", help="discard a local change that could not be sent")
     s.set_defaults(func=_drop_local)
+
+    hk = sub.add_parser("hook", help="run a Claude Code hook (reads the event JSON on stdin)")
+    hk.add_argument("event", choices=hooks.EVENTS)
+    hk.set_defaults(func=_hook)
     return p
 
 
@@ -280,6 +284,21 @@ def _add(args, key: str, fn) -> int:
 def _step_add(args) -> int:
     files = [f.strip() for f in args.files.split(",") if f.strip()]
     return _add(args, "steps", lambda st: task.add_step(st, args.title, files, args.check))
+
+
+def _hook(args) -> int:
+    """Always exits 0: a reminder must never break the session."""
+    try:
+        payload = json.loads(sys.stdin.read() or "{}")
+        out = hooks.run(args.event, payload if isinstance(payload, dict) else {})
+    except Exception:  # noqa: BLE001
+        if os.environ.get("MAKEITSO_DEBUG"):
+            import traceback
+            traceback.print_exc()
+        return OK
+    if out is not None:
+        sys.stdout.write(json.dumps(out, ensure_ascii=False) + "\n")
+    return OK
 
 
 def _drop_local(args) -> int:

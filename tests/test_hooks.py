@@ -1,0 +1,201 @@
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from makeitso import hooks, phases, task, verify
+from makeitso.store import Store
+from tests.fake_github import FakeGitHub
+
+ROOT = Path(__file__).resolve().parents[1]
+TREE = "a" * 40
+OTHER = "b" * 40
+CONFIG = {"version": 1, "backlog": {"type": "github"}, "verify": {"command": "bash scripts/check.sh"}}
+
+
+class HookCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / ".git").mkdir()  # find_config stops at the repo root
+        (self.root / ".claude").mkdir()
+        (self.root / ".claude" / "makeitso.json").write_text(json.dumps(CONFIG), encoding="utf-8")
+        self.gh = FakeGitHub()
+        self.gh.add_issue(12, "Barra de vida")
+        self.store = Store(self.root, self.gh.adapter())
+        self.tree = TREE
+
+    def start(self):
+        self.store.start("#12", "medium")
+
+    def change(self, fn):
+        self.store.save(fn(self.store.load()))
+
+    def hook(self, event, session="s1", **payload):
+        self.gh.calls.clear()
+        out = hooks.run(event, {"cwd": str(self.root), "session_id": session, **payload},
+                        tree_fn=lambda _root: self.tree)
+        self.assertEqual(self.gh.calls, [], "hooks must not touch the network")
+        return out
+
+
+class SessionStartTest(HookCase):
+    def test_no_config_no_output(self):
+        with tempfile.TemporaryDirectory() as other:
+            (Path(other) / ".git").mkdir()
+            self.assertIsNone(hooks.run("session-start", {"cwd": other}))
+
+    def test_no_task(self):
+        text = self.hook("session-start")["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("no current task", text)
+        self.assertIn("makeitso ship", text)
+
+    def test_task_context(self):
+        self.start()
+        self.change(lambda s: task.add_step(s, "um", [], None))
+        out = self.hook("session-start")["hookSpecificOutput"]
+        self.assertEqual(out["hookEventName"], "SessionStart")
+        self.assertIn('task acme/game#12 "Barra de vida", phase intake, evidence reaches brief.',
+                      out["additionalContext"])
+        self.assertIn("Next phase: plan; missing: brief.", out["additionalContext"])
+
+
+class StopTest(HookCase):
+    def setUp(self):
+        super().setUp()
+        self.start()
+        self.change(lambda s: task.add_step(task.add_step(s, "um", [], None), "dois", [], None))
+        self.change(lambda s: phases.enter(s, "implement", TREE)[0])
+
+    def test_nothing_to_say(self):
+        self.assertIsNone(self.hook("stop"))
+
+    def test_open_steps_once_per_session(self):
+        self.change(lambda s: task.mark_step(s, 1, True))
+        out = self.hook("stop")
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("steps 2 are still open", out["reason"])
+        self.assertIn("never ran", out["reason"])
+        self.assertIsNone(self.hook("stop"))                 # same situation: released
+        self.assertIsNotNone(self.hook("stop", session="s2"))  # another session hears it once
+
+    def test_stop_hook_active_releases(self):
+        self.change(lambda s: task.mark_step(s, 1, True))
+        self.assertIsNone(self.hook("stop", stop_hook_active=True))
+
+    def test_stale_verify(self):
+        self.change(lambda s: phases.record_verify(task.mark_step(task.mark_step(s, 1, True), 2, True), TREE, True))
+        self.assertIsNone(self.hook("stop"))
+        self.tree = OTHER
+        self.assertIn("code changed after the last", self.hook("stop")["reason"])
+        self.assertIsNone(self.hook("stop"))
+        self.change(lambda s: phases.record_verify(s, OTHER, True))
+        self.tree = "c" * 40
+        self.assertIsNotNone(self.hook("stop"))  # new verify, new edit: new reminder
+
+    def test_no_git_no_verify_reminders(self):
+        self.change(lambda s: task.mark_step(task.mark_step(s, 1, True), 2, True))
+        self.tree = None
+        self.assertIsNone(self.hook("stop"))
+
+
+class PreToolUseTest(HookCase):
+    def bash(self, command, **kw):
+        return self.hook("pre-tool-use", tool_name="Bash", tool_input={"command": command}, **kw)
+
+    def test_gh_pr_create_denied_once(self):
+        self.start()
+        out = self.bash('git push && gh pr create --title "x"')["hookSpecificOutput"]
+        self.assertEqual(out["permissionDecision"], "deny")
+        self.assertIn("makeitso ship", out["permissionDecisionReason"])
+        self.assertIsNone(self.bash('gh pr create --title "x"'))
+
+    def test_other_commands_pass(self):
+        self.start()
+        for cmd in ("gh pr view 3", "git status", "ghx pr create"):
+            with self.subTest(cmd):
+                self.assertIsNone(self.bash(cmd))
+        self.assertIsNone(self.hook("pre-tool-use", tool_name="Edit", tool_input={}))
+
+    def test_no_task_no_reminder(self):
+        self.assertIsNone(self.bash("gh pr create"))
+
+
+class HookCommandTest(unittest.TestCase):
+    """The real entry point: always exit 0, JSON or nothing on stdout."""
+
+    def run_hook(self, event, stdin, cwd):
+        return subprocess.run([sys.executable, "-I", str(ROOT / "src" / "run.py"), "hook", event],
+                              input=stdin, capture_output=True, text=True, cwd=cwd)
+
+    def test_no_config_is_silent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".git").mkdir()
+            out = self.run_hook("stop", json.dumps({"cwd": tmp}), tmp)
+        self.assertEqual((out.returncode, out.stdout, out.stderr), (0, "", ""))
+
+    def test_bad_input_is_silent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self.run_hook("session-start", "not json", tmp)
+        self.assertEqual((out.returncode, out.stdout), (0, ""))
+
+
+class PluginHooksFileTest(unittest.TestCase):
+    def test_events_match_cli(self):
+        data = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+        names = {"SessionStart": "session-start", "Stop": "stop", "PreToolUse": "pre-tool-use"}
+        self.assertEqual(set(data["hooks"]), set(names))
+        for event, groups in data["hooks"].items():
+            cmd = groups[0]["hooks"][0]["command"]
+            self.assertEqual(cmd, f'"${{CLAUDE_PLUGIN_ROOT}}/bin/makeitso-hook" {names[event]}')
+
+
+def _bash():
+    if os.name == "nt":
+        return verify._git_bash()
+    return shutil.which("bash")
+
+
+@unittest.skipUnless(_bash(), "bash not found")
+class GateTest(unittest.TestCase):
+    """bin/makeitso-hook skips Python when there is nothing to do."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / ".git").mkdir()
+        (self.root / "sub").mkdir()
+
+    def gate(self, event, payload, cwd):
+        env = dict(os.environ, MAKEITSO_PYTHON=sys.executable)
+        return subprocess.run([_bash(), str(ROOT / "bin" / "makeitso-hook"), event], input=json.dumps(payload),
+                              capture_output=True, text=True, cwd=str(cwd), env=env)
+
+    def opt_in(self):
+        (self.root / ".claude").mkdir()
+        (self.root / ".claude" / "makeitso.json").write_text(json.dumps(CONFIG), encoding="utf-8")
+
+    def test_no_config(self):
+        out = self.gate("session-start", {}, self.root / "sub")
+        self.assertEqual((out.returncode, out.stdout), (0, ""))
+
+    def test_config_found_from_subfolder(self):
+        self.opt_in()
+        out = self.gate("session-start", {"cwd": str(self.root / "sub")}, self.root / "sub")
+        self.assertEqual(out.returncode, 0)
+        self.assertIn("no current task", json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"])
+
+    def test_pre_tool_use_filter(self):
+        self.opt_in()
+        payload = {"cwd": str(self.root), "tool_name": "Bash", "tool_input": {"command": "git status"}}
+        self.assertEqual(self.gate("pre-tool-use", payload, self.root).stdout, "")
+
+
+if __name__ == "__main__":
+    unittest.main()

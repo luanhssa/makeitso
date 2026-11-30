@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Fast gate in front of `makeitso hook <event>`: skips Python when there is nothing to do,
+# because hooks run on every turn and PreToolUse on every Bash call.
+set -u
+event="${1:-}"
+input="$(cat)"
+
+# Only repos that opted in with .claude/makeitso.json (search up to the repo root).
+dir="$PWD"
+while [ ! -f "$dir/.claude/makeitso.json" ]; do
+  if [ -e "$dir/.git" ] || [ -z "$dir" ] || [ "$dir" = "/" ]; then
+    exit 0
+  fi
+  dir="${dir%/*}"
+done
+
+# PreToolUse only cares about `gh pr create`.
+if [ "$event" = "pre-tool-use" ] && ! [[ "$input" =~ pr[[:space:]]+create ]]; then
+  exit 0
+fi
+
+printf '%s' "$input" | "$(dirname "${BASH_SOURCE[0]}")/makeitso" hook "$event"
+exit 0
