@@ -5,7 +5,7 @@
   "base_branch": "main",
   "verify": { "command": "bash scripts/check.sh", "timeout_s": 900 },
   "gates": [
-    { "name": "art-inspect", "paths": ["game/assets/**", "game/scenes/ui/**"], "role": "art-inspect" }
+    { "name": "design-review", "paths": ["assets/**", "src/ui/**"], "role": "art" }
   ],
   "roles": { "qa": "docs/roles/qa.md" }
 }

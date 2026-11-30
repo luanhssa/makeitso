@@ -1,6 +1,6 @@
 # makeitso
 
-Claude Code plugin (plugin + marketplace in one repo). The plan and the PR order are in `docs/plano.md`.
+Claude Code plugin (plugin + marketplace in one repo). The design and what comes next are in `docs/roadmap.md`.
 
 ## Rules
 

@@ -201,7 +201,7 @@ class ShipCommandTest(unittest.TestCase):
 class FeedbackTest(unittest.TestCase):
     def api(self, method, path, body):
         self.assertEqual((method, path), ("POST", "graphql"))
-        human = {"login": "luan", "__typename": "User"}
+        human = {"login": "alice", "__typename": "User"}
         bot = {"login": "github-actions", "__typename": "Bot"}
         return {"data": {"repository": {"pullRequest": {
             "comments": {"nodes": [{"author": human, "body": "testei, ok ", "url": "u1"},
@@ -224,10 +224,10 @@ class FeedbackTest(unittest.TestCase):
 
     def test_filters_bots_resolved_and_empty(self):
         fb = forge.GitHubPRs(REPO, api=self.api).feedback(7)
-        self.assertEqual(fb["comments"], [{"author": "luan", "body": "testei, ok", "url": "u1"}])
+        self.assertEqual(fb["comments"], [{"author": "alice", "body": "testei, ok", "url": "u1"}])
         self.assertEqual([r["url"] for r in fb["reviews"]], ["u4"])
         self.assertEqual(fb["threads"], [{"path": "b.gd", "line": 9, "outdated": False,
-                                          "comments": [{"author": "luan", "body": "nome ruim"}], "url": "t2"}])
+                                          "comments": [{"author": "alice", "body": "nome ruim"}], "url": "t2"}])
         self.assertEqual([c["name"] for c in fb["failed_checks"]], ["test", "ci/x"])
         self.assertEqual(forge.summary(fb), ["2 failed checks", "1 open threads", "1 reviews", "1 comments"])
 

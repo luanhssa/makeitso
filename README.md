@@ -3,7 +3,7 @@
 A Claude Code plugin that takes a task from an issue to a merged pull request. A script holds the state
 and the rules; hooks remind the agent at the right moments; skills are left for the parts that need judgment.
 
-> Status: early, not yet used on a real project. The plan, in Portuguese, is in [docs/plano.md](docs/plano.md).
+> Status: early, not yet used on a real project. Design and next steps: [docs/roadmap.md](docs/roadmap.md).
 
 ## What it will do
 
