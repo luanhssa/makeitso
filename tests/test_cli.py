@@ -73,3 +73,57 @@ class ConfigCheckTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TaskCommandsTest(unittest.TestCase):
+    """main() with a fake GitHub behind the store."""
+
+    def setUp(self):
+        import contextlib
+        import io
+
+        from makeitso.store import Store
+        from tests.fake_github import FakeGitHub
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.gh = FakeGitHub()
+        self.gh.add_issue(12, "Barra de vida")
+        root = Path(tmp.name)
+        self.factory = lambda _start: Store(root, self.gh.adapter())
+        self._io = io
+        self._redirect = contextlib
+
+    def cli(self, *args):
+        from makeitso.cli import main
+
+        out, err = self._io.StringIO(), self._io.StringIO()
+        with self._redirect.redirect_stdout(out), self._redirect.redirect_stderr(err):
+            code = main(list(args), store_factory=self.factory)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_flow(self):
+        self.assertEqual(self.cli("task", "start", "#12", "--risk", "low")[1],
+                         "started acme/game#12: phase intake, risk low\n")
+        self.assertEqual(self.cli("task", "step", "add", "Sinal", "--files", "a.gd, b.gd")[1], "step 1 added\n")
+        self.assertEqual(self.cli("task", "step", "done", "1")[1], "step 1 done\n")
+        self.assertEqual(self.cli("task", "finding", "add", "null", "--severity", "minor")[1], "finding 1 added\n")
+        self.assertEqual(self.cli("task", "bug", "add", "some")[1], "bug 1 added\n")
+        code, out, _ = self.cli("show")
+        state = json.loads(out)
+        self.assertEqual(state["steps"], [{"id": 1, "title": "Sinal", "done": True, "files": ["a.gd", "b.gd"]}])
+        self.assertEqual(len(state["findings"]) + len(state["bugs"]), 2)
+
+    def test_errors_have_codes(self):
+        self.assertEqual(self.cli("show")[0], 1)  # no current task
+        self.cli("task", "start", "#12")
+        code, _, err = self.cli("task", "step", "done", "5")
+        self.assertEqual((code, err), (1, "makeitso: no step 5\n"))
+        self.gh.down = True
+        self.assertEqual(self.cli("issue", "show", "#12")[0], 4)
+
+    def test_issue_show(self):
+        code, out, _ = self.cli("issue", "show", "#12")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["title"], "Barra de vida")
+        self.assertNotIn("body", json.loads(out))

@@ -1,0 +1,85 @@
+import unittest
+
+from makeitso import task
+
+
+def sample():
+    s = task.new("acme/game#12", "Barra de vida", "medium")
+    s = task.set_brief(s, "Mostrar a vida do jogador", ["barra cai com dano"], ["animação"])
+    s = task.add_step(s, "Sinal hp_changed", ["game/player.gd"], "player")
+    s = task.add_step(s, "Barra escuta o sinal", [], None)
+    return task.mark_step(s, 1, True)
+
+
+class ChangeTest(unittest.TestCase):
+    def test_new_is_valid(self):
+        s = task.new("acme/game#12", "x", "low")
+        self.assertEqual(s["phase"], "intake")
+        self.assertRegex(s["updated_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+
+    def test_changes_copy(self):
+        s = task.new("acme/game#12", "x", "low")
+        s2 = task.add_step(s, "a", [], None)
+        self.assertEqual(s["steps"], [])
+        self.assertEqual(s2["steps"], [{"id": 1, "title": "a", "done": False}])
+
+    def test_ids_grow(self):
+        s = sample()
+        self.assertEqual([x["id"] for x in s["steps"]], [1, 2])
+        self.assertEqual(s["steps"][0], {"id": 1, "title": "Sinal hp_changed", "done": True,
+                                         "files": ["game/player.gd"], "check": "player"})
+
+    def test_unknown_id(self):
+        with self.assertRaisesRegex(task.TaskError, "no step 9"):
+            task.mark_step(sample(), 9, True)
+
+    def test_invalid_value(self):
+        with self.assertRaisesRegex(task.TaskError, "invalid state"):
+            task.add_step(sample(), "", [], None)
+
+    def test_findings_and_bugs(self):
+        s = task.add_finding(sample(), "null check", "major", "game/hud.gd")
+        s = task.resolve_finding(s, 1)
+        s = task.add_bug(s, "barra some ao pausar")
+        s = task.close_bug(s, 1)
+        self.assertEqual(s["findings"][0]["status"], "resolved")
+        self.assertEqual(s["bugs"][0]["status"], "closed")
+
+
+class CommentTest(unittest.TestCase):
+    def test_round_trip(self):
+        s = sample()
+        self.assertEqual(task.parse(task.render(s)), s)
+
+    def test_visible_part_in_portuguese(self):
+        body = task.render(sample())
+        self.assertTrue(body.startswith(task.MARKER))
+        self.assertIn("fase: **entrada** · risco: médio", body)
+        self.assertIn("**Objetivo:** Mostrar a vida do jogador", body)
+        self.assertIn("- [x] 1. Sinal hp_changed", body)
+        self.assertIn("- [ ] 2. Barra escuta o sinal", body)
+        self.assertIn("Verify: — · Revisão: —", body)
+
+    def test_comment_end_inside_value_is_escaped(self):
+        s = task.add_step(sample(), "trap --> here -- and \\--", [], None)
+        body = task.render(s)
+        data = body.split("<!-- makeitso:data\n", 1)[1]
+        self.assertEqual(data.count("-->"), 1)  # only the real end
+        self.assertEqual(task.parse(body), s)
+
+    def test_crlf_body(self):
+        s = sample()
+        self.assertEqual(task.parse(task.render(s).replace("\n", "\r\n")), s)
+
+    def test_not_a_state_comment(self):
+        with self.assertRaises(task.TaskError):
+            task.parse("hello")
+
+    def test_tampered_data_is_rejected(self):
+        body = task.render(sample()).replace('"risk":"medium"', '"risk":"huge"')
+        with self.assertRaisesRegex(task.TaskError, "invalid state"):
+            task.parse(body)
+
+
+if __name__ == "__main__":
+    unittest.main()

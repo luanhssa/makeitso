@@ -1,0 +1,151 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from makeitso import task
+from makeitso.backlog import BacklogError
+from makeitso.store import ConflictError, NoTaskError, Store
+from tests.fake_github import FakeGitHub
+
+
+class StoreCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.gh = FakeGitHub()
+        self.gh.add_issue(12, "Barra de vida", "Ver #7 e acme/engine#3.", parent=10, children=[13])
+        self.gh.add_issue(10, "Épico HUD")
+        self.gh.add_issue(13, "Cor da barra")
+        self.gh.add_issue(7, "Antiga")
+
+    def store(self, root=None):
+        return Store(root or self.root, self.gh.adapter())
+
+    def state_comments(self):
+        return [c for c in self.gh.comments.values() if task.is_state_comment(c["body"])]
+
+
+class StartTest(StoreCase):
+    def test_start_creates_comment(self):
+        state, created = self.store().start("#12", "low")
+        self.assertTrue(created)
+        self.assertEqual(state["task"], {"ref": "acme/game#12", "title": "Barra de vida", "risk": "low"})
+        self.assertEqual(len(self.state_comments()), 1)
+        self.assertEqual((self.root / ".makeitso" / "current").read_text(encoding="utf-8"), "acme/game#12\n")
+        self.assertEqual((self.root / ".makeitso" / ".gitignore").read_text(encoding="utf-8"), "*\n")
+
+    def test_start_resumes_on_other_machine(self):
+        self.store().start("12", None)
+        other = Path(tempfile.mkdtemp())
+        state, created = self.store(other).start("https://github.com/acme/game/issues/12", None)
+        self.assertFalse(created)
+        self.assertEqual(state["task"]["ref"], "acme/game#12")
+        self.assertEqual(len(self.state_comments()), 1)
+
+    def test_resume_with_new_risk_writes_it(self):
+        self.store().start("#12", "low")
+        state, _ = self.store(Path(tempfile.mkdtemp())).start("#12", "high")
+        self.assertEqual(state["task"]["risk"], "high")
+        self.assertIn("risco: alto", self.state_comments()[0]["body"])
+
+    def test_skips_other_comments(self):
+        for i in range(150):
+            self.gh.add_comment(12, f"comment {i}")
+        self.store().start("#12", None)
+        state, created = self.store(Path(tempfile.mkdtemp())).start("#12", None)
+        self.assertFalse(created)
+
+    def test_no_current_task(self):
+        with self.assertRaises(NoTaskError):
+            self.store().load()
+
+
+class SaveTest(StoreCase):
+    def test_save_and_load(self):
+        s = self.store()
+        state, _ = s.start("#12", None)
+        s.save(task.add_step(state, "passo", [], None))
+        self.assertIn("- [ ] 1. passo", self.state_comments()[0]["body"])
+        self.assertEqual(self.store().load()["steps"][0]["title"], "passo")
+
+    def test_other_machine_sees_change(self):
+        a = self.store()
+        a.start("#12", None)
+        b = self.store(Path(tempfile.mkdtemp()))
+        b.start("#12", None)
+        b.save(task.add_step(b.load(), "de b", [], None))
+        self.assertEqual(a.load()["steps"][0]["title"], "de b")
+
+    def test_conflict_is_not_overwritten(self):
+        a = self.store()
+        a.start("#12", None)
+        stale = a.load()
+        b = self.store(Path(tempfile.mkdtemp()))
+        b.start("#12", None)
+        b.save(task.add_step(b.load(), "de b", [], None))
+        with self.assertRaises(ConflictError):
+            a.save(task.add_step(stale, "de a", [], None))
+        self.assertIn("de b", self.state_comments()[0]["body"])
+        self.assertNotIn("de a", self.state_comments()[0]["body"])
+
+    def test_drop_local_after_conflict(self):
+        a = self.store()
+        a.start("#12", None)
+        stale = a.load()
+        b = self.store(Path(tempfile.mkdtemp()))
+        b.start("#12", None)
+        b.save(task.add_step(b.load(), "de b", [], None))
+        with self.assertRaises(ConflictError):
+            a.save(task.add_step(stale, "de a", [], None))
+        a.drop_local()
+        self.assertEqual([x["title"] for x in a.load()["steps"]], ["de b"])
+
+    def test_offline_change_is_sent_later(self):
+        s = self.store()
+        state, _ = s.start("#12", None)
+        self.gh.down = True
+        s.save(task.add_step(state, "offline", [], None))
+        self.assertEqual(s.load()["steps"][0]["title"], "offline")  # local copy
+        self.assertNotIn("offline", self.state_comments()[0]["body"])
+        self.gh.down = False
+        s.load()
+        self.assertIn("offline", self.state_comments()[0]["body"])
+        cache = json.loads(next((self.root / ".makeitso").glob("*/cache.json")).read_text(encoding="utf-8"))
+        self.assertFalse(cache["pending"])
+
+    def test_unchanged_save_does_not_write(self):
+        s = self.store()
+        state, _ = s.start("#12", None)
+        self.gh.calls.clear()
+        s.save(state)
+        self.assertNotIn("PATCH", [m for m, _ in self.gh.calls])
+
+    def test_deleted_comment(self):
+        s = self.store()
+        state, _ = s.start("#12", None)
+        self.gh.comments.clear()
+        with self.assertRaisesRegex(ConflictError, "gone"):
+            s.save(task.add_step(state, "x", [], None))
+
+
+class IssueTest(StoreCase):
+    def test_issue_links(self):
+        info = self.gh.adapter().issue("#12")
+        self.assertEqual(info["parent"], {"ref": "acme/game#10", "title": "Épico HUD", "state": "open"})
+        self.assertEqual([c["ref"] for c in info["children"]], ["acme/game#13"])
+        self.assertEqual(info["related"], ["acme/game#7", "acme/engine#3"])
+        self.assertEqual(info["labels"], ["bug"])
+
+    def test_missing_issue(self):
+        with self.assertRaisesRegex(BacklogError, "not found"):
+            self.gh.adapter().issue("#99")
+
+    def test_bad_ref(self):
+        with self.assertRaisesRegex(BacklogError, "not a GitHub issue"):
+            self.gh.adapter().normalize("abc")
+
+
+if __name__ == "__main__":
+    unittest.main()

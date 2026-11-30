@@ -44,10 +44,10 @@ def check(path: Path) -> Tuple[Optional[dict], List[str]]:
     errors = validate(data, load_schema())
     if errors:
         return data, errors
-    return data, _semantic(data, _repo_root(path))
+    return data, _semantic(data, repo_root(path))
 
 
-def _repo_root(config_path: Path) -> Path:
+def repo_root(config_path: Path) -> Path:
     # .claude/makeitso.json -> the folder that holds .claude
     return config_path.resolve().parent.parent
 

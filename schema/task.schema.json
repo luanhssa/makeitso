@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "makeitso task state (stored in a comment on the issue)",
+  "type": "object",
+  "required": ["version", "task", "phase", "steps", "findings", "bugs", "gates", "skips", "updated_at"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "task": {
+      "type": "object",
+      "required": ["ref", "title", "risk"],
+      "additionalProperties": false,
+      "properties": {
+        "ref": { "type": "string", "minLength": 1, "description": "owner/repo#123 or APP-123." },
+        "title": { "type": "string" },
+        "risk": { "enum": ["low", "medium", "high"] },
+        "branch": { "type": "string", "minLength": 1 }
+      }
+    },
+    "phase": { "enum": ["intake", "brief", "plan", "implement", "verify", "review", "ship"] },
+    "brief": {
+      "type": "object",
+      "required": ["goal"],
+      "additionalProperties": false,
+      "properties": {
+        "goal": { "type": "string", "minLength": 1 },
+        "criteria": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "out_of_scope": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "done"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "integer", "minimum": 1 },
+          "title": { "type": "string", "minLength": 1 },
+          "done": { "type": "boolean" },
+          "files": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "check": { "type": "string", "minLength": 1, "description": "Filter passed to makeitso verify for this step." }
+        }
+      }
+    },
+    "verify": {
+      "type": "object",
+      "required": ["sha", "ok", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "sha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+        "ok": { "type": "boolean" },
+        "at": { "type": "string", "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$" },
+        "fails_in_row": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "review": {
+      "type": "object",
+      "required": ["sha", "verdict", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "sha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+        "verdict": { "enum": ["approved", "changes"] },
+        "at": { "type": "string", "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$" },
+        "cycles": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "text", "severity", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "integer", "minimum": 1 },
+          "text": { "type": "string", "minLength": 1 },
+          "severity": { "enum": ["blocker", "major", "minor"] },
+          "status": { "enum": ["open", "resolved"] },
+          "file": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "bugs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "text", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "integer", "minimum": 1 },
+          "text": { "type": "string", "minLength": 1 },
+          "status": { "enum": ["open", "closed"] }
+        }
+      }
+    },
+    "gates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "sha", "ok"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "sha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+          "ok": { "type": "boolean" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "skips": {
+      "type": "array",
+      "description": "Phase jumps made without the target phase's entry conditions.",
+      "items": {
+        "type": "object",
+        "required": ["from", "to", "missing", "at"],
+        "additionalProperties": false,
+        "properties": {
+          "from": { "enum": ["intake", "brief", "plan", "implement", "verify", "review", "ship"] },
+          "to": { "enum": ["intake", "brief", "plan", "implement", "verify", "review", "ship"] },
+          "missing": { "type": "array", "items": { "type": "string" } },
+          "at": { "type": "string" }
+        }
+      }
+    },
+    "updated_at": { "type": "string", "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$" }
+  }
+}

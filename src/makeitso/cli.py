@@ -2,25 +2,44 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 from typing import List, Optional
 
-from makeitso import __version__, config
+from makeitso import __version__, backlog, config, task
+from makeitso.backlog import BacklogError
+from makeitso.store import ConflictError, NoTaskError, Store
 
 MIN_PYTHON = (3, 9)
 
+# Exit codes
+OK, FAIL, USAGE, CONFLICT, UNREACHABLE = 0, 1, 2, 3, 4
 
-def main(argv: Optional[List[str]] = None) -> int:
+
+def main(argv: Optional[List[str]] = None, store_factory=None) -> int:
     if sys.version_info < MIN_PYTHON:
         print("makeitso: needs Python 3.9 or newer", file=sys.stderr)
         return 127
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     parser = _parser()
     args = parser.parse_args(argv)
     if not hasattr(args, "func"):
         parser.print_help()
-        return 2
-    return args.func(args)
+        return USAGE
+    args.store_factory = store_factory or _store
+    try:
+        return args.func(args)
+    except (NoTaskError, task.TaskError) as exc:
+        return _err(exc, FAIL)
+    except ConflictError as exc:
+        return _err(exc, CONFLICT)
+    except BacklogError as exc:
+        return _err(exc, UNREACHABLE)
+    except _UsageError as exc:
+        return _err(exc, USAGE)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -33,19 +52,152 @@ def _parser() -> argparse.ArgumentParser:
     chk = cfg_sub.add_parser("check", help="validate .claude/makeitso.json")
     chk.add_argument("--file", type=Path, help="config file (default: found from the current folder)")
     chk.set_defaults(func=_config_check)
+
+    iss = sub.add_parser("issue", help="read the backlog")
+    iss_sub = iss.add_subparsers(metavar="<action>")
+    ish = iss_sub.add_parser("show", help="issue with parent, children and related issues")
+    ish.add_argument("ref", help="#12, owner/repo#12 or issue URL")
+    ish.add_argument("--body", action="store_true", help="include the issue body")
+    ish.set_defaults(func=_issue_show)
+
+    show = sub.add_parser("show", help="print the current task state")
+    show.add_argument("--format", choices=["json"], default="json")
+    show.set_defaults(func=_show)
+
+    t = sub.add_parser("task", help="change the current task state")
+    ts = t.add_subparsers(metavar="<action>")
+
+    s = ts.add_parser("start", help="start or resume the task of an issue")
+    s.add_argument("ref", help="#12, owner/repo#12 or issue URL")
+    s.add_argument("--risk", choices=["low", "medium", "high"])
+    s.set_defaults(func=_task_start)
+
+    s = ts.add_parser("risk", help="set the task risk")
+    s.add_argument("risk", choices=["low", "medium", "high"])
+    s.set_defaults(func=lambda a: _change(a, lambda st: task.set_risk(st, a.risk), f"risk {a.risk}"))
+
+    s = ts.add_parser("brief", help="set the brief")
+    s.add_argument("--goal", required=True)
+    s.add_argument("--criterion", action="append", default=[], help="done when (repeat)")
+    s.add_argument("--out", action="append", default=[], help="out of scope (repeat)")
+    s.set_defaults(func=lambda a: _change(a, lambda st: task.set_brief(st, a.goal, a.criterion, a.out), "brief set"))
+
+    step = ts.add_parser("step", help="plan steps")
+    ss = step.add_subparsers(metavar="<action>")
+    s = ss.add_parser("add")
+    s.add_argument("title")
+    s.add_argument("--files", default="", help="comma separated")
+    s.add_argument("--check", help="verify filter for this step")
+    s.set_defaults(func=_step_add)
+    for name, done in (("done", True), ("undo", False)):
+        s = ss.add_parser(name)
+        s.add_argument("id", type=int)
+        s.set_defaults(func=lambda a, d=done: _change(a, lambda st: task.mark_step(st, a.id, d),
+                                                      f"step {a.id} {'done' if d else 'open'}"))
+
+    fnd = ts.add_parser("finding", help="review findings")
+    fs = fnd.add_subparsers(metavar="<action>")
+    s = fs.add_parser("add")
+    s.add_argument("text")
+    s.add_argument("--severity", choices=["blocker", "major", "minor"], required=True)
+    s.add_argument("--file")
+    s.set_defaults(func=lambda a: _add(a, "findings", lambda st: task.add_finding(st, a.text, a.severity, a.file)))
+    s = fs.add_parser("resolve")
+    s.add_argument("id", type=int)
+    s.set_defaults(func=lambda a: _change(a, lambda st: task.resolve_finding(st, a.id), f"finding {a.id} resolved"))
+
+    bug = ts.add_parser("bug", help="bugs found while testing")
+    bs = bug.add_subparsers(metavar="<action>")
+    s = bs.add_parser("add")
+    s.add_argument("text")
+    s.set_defaults(func=lambda a: _add(a, "bugs", lambda st: task.add_bug(st, a.text)))
+    s = bs.add_parser("close")
+    s.add_argument("id", type=int)
+    s.set_defaults(func=lambda a: _change(a, lambda st: task.close_bug(st, a.id), f"bug {a.id} closed"))
+
+    s = ts.add_parser("drop-local", help="discard a local change that could not be sent")
+    s.set_defaults(func=_drop_local)
     return p
+
+
+class _UsageError(Exception):
+    pass
+
+
+def _err(exc: Exception, code: int) -> int:
+    print(f"makeitso: {exc}", file=sys.stderr)
+    return code
+
+
+def _store(start: Path) -> Store:
+    path = config.find_config(start)
+    if path is None:
+        raise _UsageError(f"no {config.CONFIG_PATH.as_posix()} in this repo")
+    cfg, errors = config.check(path)
+    if errors:
+        raise _UsageError(f"config invalid, run makeitso config check: {errors[0]}")
+    return Store(config.repo_root(path), backlog.from_config(cfg))
 
 
 def _config_check(args: argparse.Namespace) -> int:
     path = args.file or config.find_config(Path.cwd())
     if path is None:
         print(f"no {config.CONFIG_PATH.as_posix()} in this repo", file=sys.stderr)
-        return 2
+        return USAGE
     _, errors = config.check(path)
     if errors:
         print(f"config invalid: {path}", file=sys.stderr)
         for e in errors:
             print(f"  {e}", file=sys.stderr)
-        return 1
+        return FAIL
     print(f"config ok: {path}")
-    return 0
+    return OK
+
+
+def _issue_show(args) -> int:
+    info = args.store_factory(Path.cwd()).backlog.issue(args.ref)
+    if not args.body:
+        info.pop("body")
+    _print_json(info)
+    return OK
+
+
+def _show(args) -> int:
+    _print_json(args.store_factory(Path.cwd()).load())
+    return OK
+
+
+def _task_start(args) -> int:
+    state, created = args.store_factory(Path.cwd()).start(args.ref, args.risk)
+    verb = "started" if created else "resumed"
+    print(f"{verb} {state['task']['ref']}: phase {state['phase']}, risk {state['task']['risk']}")
+    return OK
+
+
+def _change(args, fn, message: str) -> int:
+    store = args.store_factory(Path.cwd())
+    store.save(fn(store.load()))
+    print(message)
+    return OK
+
+
+def _add(args, key: str, fn) -> int:
+    store = args.store_factory(Path.cwd())
+    state = store.save(fn(store.load()))
+    print(f"{key[:-1]} {state[key][-1]['id']} added")
+    return OK
+
+
+def _step_add(args) -> int:
+    files = [f.strip() for f in args.files.split(",") if f.strip()]
+    return _add(args, "steps", lambda st: task.add_step(st, args.title, files, args.check))
+
+
+def _drop_local(args) -> int:
+    args.store_factory(Path.cwd()).drop_local()
+    print("local change dropped")
+    return OK
+
+
+def _print_json(data) -> None:
+    sys.stdout.write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
