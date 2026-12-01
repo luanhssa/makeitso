@@ -11,6 +11,9 @@ and the rules; hooks remind the agent at the right moments; skills are left for 
   with the phase order set by the task's risk.
 - `/makeitso:refine`, `/makeitso:check` and `/makeitso:feedback` refine an issue, adopt work already in
   progress and handle pull request comments.
+- Names: Claude Code lists plugin skills as `/makeitso:<skill>`. The bare `/makeitso` also works while no other
+  command or skill uses that name; if it does not, type `/makeitso:makeitso`. The other skills keep the prefix
+  because bare names such as `/plan`, `/review` and `/feedback` belong to Claude Code's own commands.
 - Judgment skills the flow loads on its own: `triage` (risk and size), `plan` (steps in the state) and
   `review` (findings and verdict for the current code).
 - Agents: `explorer` (Sonnet, read-only), `implementer` (Sonnet, one commit per step) and `reviewer`
@@ -45,6 +48,8 @@ Each repo opts in with `.claude/makeitso.json`. Without it, the plugin does noth
 
 Optional `done` points to the project's definition of done, which the review applies.
 
+Gate `paths` and `ignore_dirty` take globs (`**` for any folders); in `paths`, a leading `!` excludes. `ignore_dirty` lists tracked files that tools rewrite on every build, so `ship` does not warn about them.
+
 Full example: [examples/makeitso.json](examples/makeitso.json). Schema: [schema/config.schema.json](schema/config.schema.json).
 
 ```
@@ -55,7 +60,9 @@ makeitso config check
 
 A task goes through `intake`, `brief`, `plan`, `implement`, `verify`, `review` and `ship`. Phases are free:
 `makeitso task phase <phase>` moves anywhere. Going forward without the phase's entry conditions prints a
-warning and records the skip in the state; going back is always silent.
+warning and records the skip in the state; going back is always silent. The recorded phase also follows the evidence on its own (a
+brief or steps: plan; a finished step: implement; every step done: verify; green verify on this code: review;
+approved review on this code: ship), only forward and never past a missing condition.
 
 | Phase | Entry condition |
 |---|---|
@@ -72,6 +79,7 @@ edit makes it stale.
 makeitso next              # phase the evidence reaches, and what the next one lacks
 makeitso status            # short summary in Portuguese
 makeitso verify [filter]   # runs verify.command; only the unfiltered run is recorded
+                           # a green run already recorded for the same code is reused (--force runs again)
 makeitso task review approved|changes
 ```
 

@@ -54,6 +54,19 @@ class PhaseCommandsTest(GitRepoCase):
         log = next((self.repo / ".makeitso").glob("*/verify.log")).read_text(encoding="utf-8")
         self.assertIn("line 59", log)
 
+    def test_green_verify_is_reused_for_the_same_code(self):
+        self.cli("verify")
+        self.write("flags/fail", "")  # ignored by git: same tree, so the check is not run again
+        code, out, _ = self.cli("verify")
+        self.assertEqual(code, 0)
+        self.assertRegex(out, r"^verify: pass already recorded for tree [0-9a-f]{7} at .*; --force runs it again")
+        self.assertEqual(self.cli("verify", "--force")[0], 1)
+
+    def test_changed_code_runs_verify_again(self):
+        self.cli("verify")
+        self.write("a.txt", "changed\n")
+        self.assertRegex(self.cli("verify")[1], r"^verify: pass, recorded for tree")
+
     def test_editing_code_makes_verify_stale(self):
         self.cli("verify")
         self.write("a.txt", "changed\n")

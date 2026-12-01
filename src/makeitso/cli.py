@@ -81,6 +81,7 @@ def _parser() -> argparse.ArgumentParser:
 
     vf = sub.add_parser("verify", help="run the project's verify command and record the result")
     vf.add_argument("filter", nargs="?", help="passed to the command; a filtered run is not recorded")
+    vf.add_argument("--force", action="store_true", help="run even when this code already has a green verify")
     vf.set_defaults(func=_verify)
 
     sh = sub.add_parser("ship", help="push, open or update the pull request, say what is missing")
@@ -248,6 +249,10 @@ def _verify(args) -> int:
     if not cfg:
         raise _UsageError("no verify command in the config")
     tree = None if args.filter else _tree(store)
+    last = state.get("verify")
+    if tree and not args.force and last and last["ok"] and last["sha"] == tree:
+        print(f"verify: pass already recorded for tree {tree[:7]} at {last['at']}; --force runs it again")
+        return OK
     log = store.task_dir() / "verify.log"
     res = verify.run(cfg["command"], args.filter, store.root, cfg.get("timeout_s", 900), log)
     if not res.ok:
@@ -256,7 +261,7 @@ def _verify(args) -> int:
     if args.filter:
         print(f"verify {args.filter}: {status} (filtered run, not recorded)")
         return OK if res.ok else FAIL
-    state = store.save(phases.record_verify(state, tree, res.ok))
+    state = store.save(phases.follow(phases.record_verify(state, tree, res.ok), tree))
     print(f"verify: {status}, recorded for tree {tree[:7]}; full log: {log}")
     for w in phases.warnings(state, tree):
         print(f"warning: {w}", file=sys.stderr)
@@ -277,7 +282,7 @@ def _task_phase(args) -> int:
 def _task_review(args) -> int:
     store = args.store_factory(Path.cwd())
     tree = _tree(store)
-    state = store.save(phases.record_review(store.load(), tree, args.verdict))
+    state = store.save(phases.follow(phases.record_review(store.load(), tree, args.verdict), tree))
     print(f"review {args.verdict} recorded for tree {tree[:7]}")
     for w in phases.warnings(state, tree):
         print(f"warning: {w}", file=sys.stderr)
@@ -337,14 +342,19 @@ def _task_start(args) -> int:
 
 def _change(args, fn, message: str) -> int:
     store = args.store_factory(Path.cwd())
-    store.save(fn(store.load()))
+    store.save(_follow(store, fn(store.load())))
     print(message)
     return OK
 
 
+def _follow(store, state: dict) -> dict:
+    """Recorded phase follows the evidence (phases.follow)."""
+    return phases.follow(state, git.tree_or_none(store.root))
+
+
 def _add(args, key: str, fn) -> int:
     store = args.store_factory(Path.cwd())
-    state = store.save(fn(store.load()))
+    state = store.save(_follow(store, fn(store.load())))
     print(f"{key[:-1]} {state[key][-1]['id']} added")
     return OK
 
