@@ -1,6 +1,6 @@
 """makeitso ship: push, open or update the pull request, and say in it what is missing.
 
-Nothing here blocks. Missing verify, review or gates go into the PR body (in Portuguese) and
+Nothing here blocks. Missing verify, review or gates go into the PR body (in the project language) and
 into the command output, and the task moves to the ship phase, recording the skip.
 """
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import List, Optional
 
-from makeitso import phases, task
+from makeitso import i18n, phases, task
 
 START = "<!-- makeitso:pr -->"
 END = "<!-- /makeitso:pr -->"
@@ -73,68 +73,68 @@ def record_gate(state: dict, name: str, tree: str, ok: bool, note: Optional[str]
 
 # --- PR body -----------------------------------------------------------------
 
-def closing_line(task_ref: str, code_repo: str, url: Optional[str] = None) -> str:
+def closing_line(task_ref: str, code_repo: str, url: Optional[str] = None, lang: str = "en") -> str:
+    label = i18n.t(lang, "task")
     if url:
-        return f"Tarefa: [{task_ref}]({url})"  # Jira: no closing keyword
+        return f"{label}: [{task_ref}]({url})"  # Jira: no closing keyword
     repo, _, num = task_ref.rpartition("#")
     if repo == code_repo:
         return f"Closes #{num}"
     if "/" in repo:
         return f"Closes {task_ref}"
-    return f"Tarefa: {task_ref}"  # Jira key: no closing keyword
+    return f"{label}: {task_ref}"  # Jira key: no closing keyword
 
 
-def section(state: dict, head_tree: str, gates: List[dict], code_repo: str, url: Optional[str] = None) -> str:
-    """The part of the PR body makeitso owns, in Portuguese."""
+def section(state: dict, head_tree: str, gates: List[dict], code_repo: str, url: Optional[str] = None,
+            lang: str = "en") -> str:
+    """The part of the PR body makeitso owns, in the project language."""
+    x = lambda key, **kw: i18n.t(lang, key, **kw)
     v, r = state.get("verify"), state.get("review")
     lines = [START, "---", f"**makeitso** · {state['task']['ref']}", ""]
-    lines.append("- Verify: " + _rec_pt(v, head_tree, v and v["ok"], "verde", "vermelho"))
-    lines.append("- Revisão: " + _rec_pt(r, head_tree, r and r["verdict"] == "approved", "aprovada", "pediu ajustes"))
+    lines.append(f"- {x('verify')}: " + _rec_text(lang, v, head_tree, v and v["ok"], "green", "red"))
+    lines.append(f"- {x('review')}: " + _rec_text(lang, r, head_tree, r and r["verdict"] == "approved",
+                                                   "approved", "changes"))
     open_f = [f for f in state["findings"] if f["status"] == "open"]
     if open_f:
-        lines.append("- Achados abertos: " + "; ".join(f"{f['id']}. {f['text']}" for f in open_f))
+        lines.append(f"- {x('p_findings')}: " + "; ".join(f"{f['id']}. {f['text']}" for f in open_f))
     open_b = [b for b in state["bugs"] if b["status"] == "open"]
     if open_b:
-        lines.append("- Bugs abertos: " + "; ".join(_bug_pt(b) for b in open_b))
-    why_pt = {"never ran": "não rodou", "failed": "falhou", "ran on other code": "rodou em outro código"}
+        lines.append(f"- {x('p_bugs')}: " + "; ".join(_bug_text(lang, b) for b in open_b))
     for g in gates:
-        lines.append(f"- Portão **{g['name']}** {why_pt[g['why']]} (mexe em {_files_pt(g['files'])})")
+        lines.append("- " + x("p_gate", name=g["name"], why=x("why_" + g["why"]), files=_files_text(lang, g["files"])))
     if state["skips"]:
-        lines.append("- Fases puladas: " + "; ".join(
-            f"{task.PHASE_PT[s['from']]} → {task.PHASE_PT[s['to']]}" for s in state["skips"]))
-    lines += ["", closing_line(state["task"]["ref"], code_repo, url), END]
+        lines.append(f"- {x('p_skips')}: " + "; ".join(
+            f"{i18n.PHASE[lang][s['from']]} → {i18n.PHASE[lang][s['to']]}" for s in state["skips"]))
+    lines += ["", closing_line(state["task"]["ref"], code_repo, url, lang), END]
     return "\n".join(lines)
 
 
-SEVERITY_PT = {"blocker": "bloqueia", "major": "grave", "minor": "leve"}
-
-
-def _bug_pt(bug: dict) -> str:
-    sev = SEVERITY_PT.get(bug.get("severity", ""))
+def _bug_text(lang: str, bug: dict) -> str:
+    sev = i18n.SEVERITY[lang].get(bug.get("severity", ""))
     return f"{bug['id']}. {bug['text']}" + (f" ({sev})" if sev else "")
 
 
-def _rec_pt(rec, head_tree: str, good, yes: str, no: str) -> str:
+def _rec_text(lang: str, rec, head_tree: str, good, yes: str, no: str) -> str:
     if not rec:
-        return "**não rodou**"
-    word = yes if good else f"**{no}**"
-    return word + " no código deste PR" if rec["sha"] == head_tree else f"{word}, mas **em outro código**"
+        return i18n.t(lang, "p_never")
+    word = i18n.t(lang, yes) if good else f"**{i18n.t(lang, no)}**"
+    return i18n.t(lang, "p_here" if rec["sha"] == head_tree else "p_other", word=word)
 
 
-def _files_pt(files: List[str]) -> str:
+def _files_text(lang: str, files: List[str]) -> str:
     shown = ", ".join(f"`{f}`" for f in files[:3])
-    return shown + (f" e mais {len(files) - 3}" if len(files) > 3 else "")
+    return shown + (i18n.t(lang, "files_more", n=len(files) - 3) if len(files) > 3 else "")
 
 
-def default_body(state: dict) -> str:
+def default_body(state: dict, lang: str = "en") -> str:
     lines = []
     brief = state.get("brief")
     if brief:
-        lines += ["## Objetivo", brief["goal"], ""]
+        lines += [f"## {i18n.t(lang, 'b_goal')}", brief["goal"], ""]
         if brief.get("criteria"):
-            lines += ["## Pronto quando"] + [f"- {c}" for c in brief["criteria"]] + [""]
+            lines += [f"## {i18n.t(lang, 'b_done')}"] + [f"- {c}" for c in brief["criteria"]] + [""]
     if state["steps"]:
-        lines += ["## Passos"] + [f"- [{'x' if s['done'] else ' '}] {s['title']}" for s in state["steps"]] + [""]
+        lines += [f"## {i18n.t(lang, 'b_steps')}"] + [f"- [{'x' if s['done'] else ' '}] {s['title']}" for s in state["steps"]] + [""]
     return "\n".join(lines)
 
 
@@ -149,6 +149,7 @@ def compose(content: str, sect: str) -> str:
 def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
     """Push, open or update the PR, move the task to ship. Returns a report for the agent."""
     cfg = store.config
+    lang = i18n.language(cfg)
     base = cfg.get("base_branch", "main")
     state = store.load()
     branch = repo.branch()
@@ -164,13 +165,13 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
     repo.push(branch)
     pr = prs.find(branch)
     if pr is None:
-        content = body if body is not None else default_body(state)
-        sect = section(state, head_tree, gates, prs.repo, url)
+        content = body if body is not None else default_body(state, lang)
+        sect = section(state, head_tree, gates, prs.repo, url, lang)
         pr = prs.create(title or state["task"]["title"], branch, base, compose(content, sect))
         created = True
     else:
         content = body if body is not None else pr["body"]
-        sect = section(state, head_tree, gates, prs.repo, url)
+        sect = section(state, head_tree, gates, prs.repo, url, lang)
         pr = prs.update(pr["number"], compose(content, sect), title)
         created = False
 

@@ -19,7 +19,7 @@ import re
 from pathlib import Path
 from typing import Optional, Tuple
 
-from makeitso import task
+from makeitso import i18n, task
 from makeitso.backlog import Backlog, BacklogError
 
 DIR = ".makeitso"
@@ -79,7 +79,7 @@ class Store:
             return state, False
         info = self.backlog.issue(ref)
         state = task.new(ref, info["title"], risk or "medium")
-        created = self.backlog.create_comment(ref, task.render(state))
+        created = self.backlog.create_comment(ref, task.render(state, i18n.language(self.config)))
         self._set_current(ref)
         self._save_cache(ref, created.id, created.body, state, pending=False)
         return state, True
@@ -141,7 +141,7 @@ class Store:
             self._save_cache(ref, None, None, state, pending=False)
             return state
         cache = self._read_cache(ref)
-        body = task.render(state)
+        body = task.render(state, i18n.language(self.config))
         self._save_cache(ref, cache.get("comment_id"), None, state, pending=True,
                          seen=cache.get("seen"))
         try:

@@ -150,7 +150,7 @@ class StatusTest(unittest.TestCase):
         s = task.mark_step(planned(), 1, True)
         s = phases.record_verify(s, OTHER, True)
         s = task.add_bug(s, "barra some")
-        self.assertEqual(phases.status_pt(s, TREE), [
+        self.assertEqual(phases.summary(s, TREE, "pt-BR"), [
             "acme/game#12 · Barra de vida",
             "fase: entrada · risco: médio",
             "passos: 1 de 2 feitos",
@@ -159,14 +159,36 @@ class StatusTest(unittest.TestCase):
             "próxima fase: verificação, falta o passo 2",
         ])
 
+    def test_english_summary(self):
+        s = task.mark_step(planned(), 1, True)
+        s = phases.record_verify(s, OTHER, True)
+        s = task.add_bug(s, "barra some")
+        self.assertEqual(phases.summary(s, TREE), [
+            "acme/game#12 · Barra de vida",
+            "phase: intake · risk: medium",
+            "steps: 1 of 2 done",
+            "verify: green, but the code changed after · review: not run",
+            "open findings: 0 · open bugs: 1",
+            "next phase: verification, missing step 2",
+        ])
+
+    def test_english_gaps_and_done(self):
+        s = phases.record_verify(all_done(), TREE, True)
+        s = phases.record_review(s, OTHER, "approved")
+        s = task.add_finding(task.add_finding(s, "x", "minor", None), "y", "major", None)
+        self.assertEqual(phases.summary(s, TREE)[-1],
+                         "next phase: delivery, missing review approved on the current code and findings 1 and 2")
+        s = phases.record_review(task.resolve_finding(task.resolve_finding(s, 1), 2), TREE, "approved")
+        self.assertEqual(phases.summary(s, TREE)[-1], "ready to ship")
+
     def test_several_gaps_and_done(self):
         s = phases.record_verify(all_done(), TREE, True)
         s = phases.record_review(s, OTHER, "approved")
         s = task.add_finding(task.add_finding(s, "x", "minor", None), "y", "major", None)
-        self.assertEqual(phases.status_pt(s, TREE)[-1],
+        self.assertEqual(phases.summary(s, TREE, "pt-BR")[-1],
                          "próxima fase: entrega, falta revisão aprovada no código atual e os achados 1 e 2")
         s = phases.record_review(task.resolve_finding(task.resolve_finding(s, 1), 2), TREE, "approved")
-        self.assertEqual(phases.status_pt(s, TREE)[-1], "pronta para entregar")
+        self.assertEqual(phases.summary(s, TREE, "pt-BR")[-1], "pronta para entregar")
 
 
 if __name__ == "__main__":

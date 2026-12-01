@@ -28,6 +28,7 @@
         }
       }
     },
+    "language": { "enum": ["en", "pt-BR"], "description": "Language of the text the user reads (issue comment, PR body, summaries). Default: en." },
     "base_branch": { "type": "string", "minLength": 1, "description": "Branch PRs target. Default: the remote default branch." },
     "verify": {
       "type": "object",

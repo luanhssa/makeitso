@@ -15,7 +15,8 @@ Each step is recorded with
 `makeitso task step add "<what to do>" --files <path,path> --check <verify filter>`:
 
 - Small and vertical: it leaves the project working, fits one commit and has its own check.
-- The title says exactly what changes, in short English. Name signatures and the file to imitate when there is
+- The title says exactly what changes, in short sentences in the project language (`language` in the config,
+  default English): it shows in the issue comment and the PR. Name signatures and the file to imitate when there is
   one.
 - `--files`: the exact files the step touches. A file not listed is out of the step.
 - `--check`: the filter for `makeitso verify` that proves the step. Tests come in the same step as the code.

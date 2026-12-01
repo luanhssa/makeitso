@@ -47,6 +47,10 @@ Each repo opts in with `.claude/makeitso.json`. Without it, the plugin does noth
 }
 ```
 
+`language` (optional) sets the language of the text the user reads: the task comment on the issue, the section
+makeitso adds to the PR body, and the `status` summary. `"en"` (default) or `"pt-BR"`. Text for agents (CLI
+messages, task state data) is always English.
+
 ### Jira
 
 The script does not call Jira, so no token is needed. Connect the
@@ -112,7 +116,7 @@ edit makes it stale.
 
 ```
 makeitso next              # phase the evidence reaches, and what the next one lacks
-makeitso status            # short summary in Portuguese
+makeitso status            # short summary in the project language
 makeitso verify [filter]   # runs verify.command; only the unfiltered run is recorded
                            # a green run already recorded for the same code is reused (--force runs again)
 makeitso task review approved|changes
@@ -140,7 +144,7 @@ makeitso task gate <name> pass|fail [--note "..."]
 ```
 
 `ship` pushes the branch and opens the pull request, or updates it if it is already open. The agent writes the
-content (`--body-file`); makeitso appends its own section in Portuguese: verify and review on the pushed code,
+content (`--body-file`); makeitso appends its own section in the project language: verify and review on the pushed code,
 open findings and bugs, gates whose paths the branch touches and that did not pass, skipped phases, and
 `Closes #N`. Nothing blocks: what is missing goes into the PR and into the command output.
 

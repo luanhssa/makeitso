@@ -8,19 +8,13 @@ import time
 from pathlib import Path
 from typing import List, Optional
 
+from makeitso import i18n
 from makeitso.schema import validate
 
 SCHEMA_FILE = Path(__file__).resolve().parents[2] / "schema" / "task.schema.json"
 PHASES = ["intake", "brief", "plan", "implement", "verify", "review", "ship"]
 MARKER = "<!-- makeitso:state v1 -->"
 DATA_RE = re.compile(r"<!-- makeitso:data\n(.*?)\n-->", re.S)
-
-PHASE_PT = {
-    "intake": "entrada", "brief": "brief", "plan": "plano", "implement": "implementação",
-    "verify": "verificação", "review": "revisão", "ship": "entrega",
-}
-RISK_PT = {"low": "baixo", "medium": "médio", "high": "alto"}
-
 
 class TaskError(Exception):
     """A change the state doesn't allow (unknown id, invalid value)."""
@@ -123,29 +117,30 @@ def close_bug(state: dict, bug_id: int) -> dict:
 
 # --- issue comment -----------------------------------------------------------
 
-def render(state: dict) -> str:
-    """Comment body: a summary in Portuguese for people, then the data hidden."""
+def render(state: dict, lang: str = "en") -> str:
+    """Comment body: a summary in the project language for people, then the data hidden."""
     t = state["task"]
+    x = lambda key, **kw: i18n.t(lang, key, **kw)
     lines = [
         MARKER,
-        f"**makeitso** · fase: **{PHASE_PT[state['phase']]}** · risco: {RISK_PT[t['risk']]}",
+        x("head", phase=i18n.PHASE[lang][state["phase"]], risk=i18n.RISK[lang][t["risk"]]),
         "",
     ]
     if "brief" in state:
-        lines += [f"**Objetivo:** {state['brief']['goal']}", ""]
+        lines += [f"**{x('goal')}:** {state['brief']['goal']}", ""]
     if state["steps"]:
-        lines.append("**Passos**")
+        lines.append(f"**{x('steps')}**")
         lines += [f"- [{'x' if s['done'] else ' '}] {s['id']}. {s['title']}" for s in state["steps"]]
         lines.append("")
-    lines.append(f"Verify: {_verify_pt(state)} · Revisão: {_review_pt(state)}")
+    lines.append(x("checks", verify=_verify_text(state, lang), review=_review_text(state, lang)))
     open_findings = sum(f["status"] == "open" for f in state["findings"])
     open_bugs = sum(b["status"] == "open" for b in state["bugs"])
     if open_findings or open_bugs:
-        lines.append(f"Achados abertos: {open_findings} · Bugs abertos: {open_bugs}")
+        lines.append(x("open_counts", findings=open_findings, bugs=open_bugs))
+    when = state["updated_at"].replace("T", " ").rstrip("Z")
     lines += [
         "",
-        f"<sub>Atualizado em {state['updated_at'].replace('T', ' ').rstrip('Z')} UTC pelo makeitso. "
-        "Mudanças feitas à mão aqui não valem: use o makeitso.</sub>",
+        f"<sub>{x('footer', time=when)}</sub>",
         "",
         "<!-- makeitso:data",
         _hide(json.dumps(state, ensure_ascii=False, separators=(",", ":"))),
@@ -179,15 +174,16 @@ def _hide(text: str) -> str:
     return text.replace("--", "-\\u002d")
 
 
-def _verify_pt(state: dict) -> str:
+def _verify_text(state: dict, lang: str) -> str:
     v = state.get("verify")
     if not v:
         return "—"
-    return f"{'verde' if v['ok'] else 'vermelho'} em `{v['sha'][:7]}`"
+    return i18n.t(lang, "at", word=i18n.t(lang, "green" if v["ok"] else "red"), sha=v["sha"][:7])
 
 
-def _review_pt(state: dict) -> str:
+def _review_text(state: dict, lang: str) -> str:
     r = state.get("review")
     if not r:
         return "—"
-    return f"{'aprovada' if r['verdict'] == 'approved' else 'pediu ajustes'} em `{r['sha'][:7]}`"
+    word = i18n.t(lang, "approved" if r["verdict"] == "approved" else "changes")
+    return i18n.t(lang, "at", word=word, sha=r["sha"][:7])

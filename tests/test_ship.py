@@ -100,14 +100,17 @@ class BodyTest(unittest.TestCase):
     def test_closing_line(self):
         self.assertEqual(ship.closing_line("acme/game#12", "acme/game"), "Closes #12")
         self.assertEqual(ship.closing_line("acme/backlog#12", "acme/game"), "Closes acme/backlog#12")
-        self.assertEqual(ship.closing_line("APP-12", "acme/game"), "Tarefa: APP-12")
+        self.assertEqual(ship.closing_line("APP-12", "acme/game"), "Task: APP-12")
+        self.assertEqual(ship.closing_line("APP-12", "acme/game", "http://x/APP-12"), "Task: [APP-12](http://x/APP-12)")
+        self.assertEqual(ship.closing_line("APP-12", "acme/game", lang="pt-BR"), "Tarefa: APP-12")
+        self.assertEqual(ship.closing_line("acme/game#12", "acme/game", lang="pt-BR"), "Closes #12")
 
     def test_compose_replaces_old_section(self):
         body = ship.compose("## Problema\nx", "<!-- makeitso:pr -->\nold\n<!-- /makeitso:pr -->")
         body = ship.compose(body, "<!-- makeitso:pr -->\nnew\n<!-- /makeitso:pr -->")
         self.assertEqual(body, "## Problema\nx\n\n<!-- makeitso:pr -->\nnew\n<!-- /makeitso:pr -->\n")
 
-    def test_section_in_portuguese(self):
+    def section_args(self):
         s = task.new(f"{REPO}#12", "Barra", "medium")
         s = phases.record_verify(s, HEAD, True)
         s = phases.record_review(s, "b" * 40, "approved")
@@ -116,7 +119,25 @@ class BodyTest(unittest.TestCase):
         s = task.add_bug(s, "cor errada")
         s, _ = phases.enter(s, "ship", HEAD)
         gates = [{"name": "art-inspect", "role": "", "files": ["a", "b", "c", "d"], "why": "never ran"}]
-        text = ship.section(s, HEAD, gates, REPO)
+        return s, HEAD, gates, REPO
+
+    def test_section_in_english(self):
+        text = ship.section(*self.section_args())
+        self.assertIn("- Verify: green on this PR's code", text)
+        self.assertIn("- Review: approved, but **on other code**", text)
+        self.assertIn("- Open findings: 1. null check", text)
+        self.assertIn("- Open bugs: 1. barra some (blocks); 2. cor errada", text)
+        self.assertIn("- Gate **art-inspect** did not run (touches `a`, `b`, `c` and 1 more)", text)
+        self.assertIn("- Skipped phases: intake → delivery", text)
+        self.assertTrue(text.endswith("Closes #12\n<!-- /makeitso:pr -->"))
+
+    def test_default_body_in_english(self):
+        s = task.set_brief(task.new(f"{REPO}#12", "Barra", "low"), "Mostrar", ["a"], [])
+        self.assertTrue(ship.default_body(s).startswith("## Goal\nMostrar\n\n## Done when"))
+        self.assertTrue(ship.default_body(s, "pt-BR").startswith("## Objetivo\nMostrar\n\n## Pronto quando"))
+
+    def test_section_in_portuguese(self):
+        text = ship.section(*self.section_args(), lang="pt-BR")
         self.assertIn("- Verify: verde no código deste PR", text)
         self.assertIn("- Revisão: aprovada, mas **em outro código**", text)
         self.assertIn("- Achados abertos: 1. null check", text)
@@ -138,6 +159,7 @@ class ShipCommandTest(unittest.TestCase):
         self.gh = FakeGitHub()
         self.gh.add_issue(12, "Barra de vida")
         self.cfg = json.loads(json.dumps(CFG))
+        self.cfg["language"] = "pt-BR"
         self.store = Store(self.root, self.gh.adapter(), self.cfg)
         self.prs = FakePRs()
         self.repo = FakeRepo(changed=["game/assets/hp.png"])

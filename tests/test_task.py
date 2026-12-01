@@ -50,9 +50,19 @@ class CommentTest(unittest.TestCase):
     def test_round_trip(self):
         s = sample()
         self.assertEqual(task.parse(task.render(s)), s)
+        self.assertEqual(task.parse(task.render(s, "pt-BR")), s)
+
+    def test_visible_part_in_english_by_default(self):
+        body = task.render(sample())
+        self.assertTrue(body.startswith(task.MARKER))
+        self.assertIn("phase: **intake** · risk: medium", body)
+        self.assertIn("**Goal:** Mostrar a vida do jogador", body)
+        self.assertIn("**Steps**", body)
+        self.assertIn("Verify: — · Review: —", body)
+        self.assertIn("Edits made by hand here do not count", body)
 
     def test_visible_part_in_portuguese(self):
-        body = task.render(sample())
+        body = task.render(sample(), "pt-BR")
         self.assertTrue(body.startswith(task.MARKER))
         self.assertIn("fase: **entrada** · risco: médio", body)
         self.assertIn("**Objetivo:** Mostrar a vida do jogador", body)
