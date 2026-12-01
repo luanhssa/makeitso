@@ -7,6 +7,6 @@ Run before tagging a new version.
 3. Update the plugin in a fresh Claude Code session (`/plugin marketplace update makeitso`) and check:
    - typing the bare `/makeitso` (without `:makeitso`) runs the makeitso skill. If it stops working, the README
      must point to `/makeitso:makeitso` instead;
-   - `/makeitso:refine`, `/makeitso:check`, `/makeitso:feedback`, `/makeitso:qa`, `/makeitso:art` and
-     `/makeitso:art-inspect` show up in the skill list;
+   - `/makeitso:refine`, `/makeitso:check`, `/makeitso:feedback`, `/makeitso:qa`, `/makeitso:art`,
+     `/makeitso:art-inspect`, `/makeitso:gd` and `/makeitso:mkt` show up in the skill list;
    - the SessionStart hook exits quietly in a repo without `.claude/makeitso.json`.
