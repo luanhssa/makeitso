@@ -165,6 +165,35 @@ def enter(state: dict, phase: str, tree: Optional[str]) -> Tuple[dict, List[Miss
     return task.change(state, fn), gaps
 
 
+def follow(state: dict, tree: Optional[str]) -> dict:
+    """Move the recorded phase forward to where the work is, never back and never past a missing condition.
+
+    The phase follows the evidence: a brief or steps mean plan, a finished step implement, every step done
+    verify, a green verify on this code review, an approved review on this code ship.
+    """
+    steps = state["steps"]
+    target = PHASES[0]
+    if "brief" in state or steps:
+        target = "plan"
+    if any(s["done"] for s in steps):
+        target = "implement"
+    if steps and all(s["done"] for s in steps):
+        target = "verify"
+    if verify_current(state, tree):
+        target = "review"
+    if review_current(state, tree):
+        target = "ship"
+    pos = PHASES.index(state["phase"])
+    best = None
+    for phase in PHASES[pos + 1:PHASES.index(target) + 1]:
+        if missing(state, phase, tree):
+            break
+        best = phase
+    if best is None:
+        return state
+    return task.change(state, lambda s: s.__setitem__("phase", best))
+
+
 def record_verify(state: dict, tree: str, ok: bool) -> dict:
     def fn(s):
         fails = 0 if ok else s.get("verify", {}).get("fails_in_row", 0) + 1
