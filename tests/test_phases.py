@@ -85,6 +85,33 @@ class EnterTest(unittest.TestCase):
         self.assertEqual((s["phase"], gaps, len(s["skips"])), ("plan", [], 1))
 
 
+class FollowTest(unittest.TestCase):
+    def phase(self, s, tree=TREE):
+        return phases.follow(s, tree)["phase"]
+
+    def test_follows_the_work(self):
+        self.assertEqual(self.phase(state()), "intake")
+        self.assertEqual(self.phase(planned()), "plan")
+        self.assertEqual(self.phase(task.mark_step(planned(), 1, True)), "implement")
+        self.assertEqual(self.phase(all_done()), "verify")
+        green = phases.record_verify(all_done(), TREE, True)
+        self.assertEqual(self.phase(green), "review")
+        self.assertEqual(self.phase(green, OTHER), "verify")  # code changed after verify
+        self.assertEqual(self.phase(phases.record_review(green, TREE, "approved")), "ship")
+
+    def test_stops_at_a_missing_condition(self):
+        s = task.add_step(state(), "um", [], None)  # medium risk, no brief: plan waits for it
+        self.assertEqual(self.phase(s), "brief")
+
+    def test_never_goes_back(self):
+        s, _ = phases.enter(planned(), "review", TREE)
+        self.assertEqual(self.phase(s), "review")
+
+    def test_no_change_returns_same_state(self):
+        s = state()
+        self.assertIs(phases.follow(s, TREE), s)
+
+
 class CountersTest(unittest.TestCase):
     def test_verify_fails_in_row(self):
         s = phases.record_verify(all_done(), TREE, False)

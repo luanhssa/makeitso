@@ -58,7 +58,9 @@ makeitso config check
 
 A task goes through `intake`, `brief`, `plan`, `implement`, `verify`, `review` and `ship`. Phases are free:
 `makeitso task phase <phase>` moves anywhere. Going forward without the phase's entry conditions prints a
-warning and records the skip in the state; going back is always silent.
+warning and records the skip in the state; going back is always silent. The recorded phase also follows the evidence on its own (a
+brief or steps: plan; a finished step: implement; every step done: verify; green verify on this code: review;
+approved review on this code: ship), only forward and never past a missing condition.
 
 | Phase | Entry condition |
 |---|---|
