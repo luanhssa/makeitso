@@ -40,3 +40,15 @@ class TreeTest(GitRepoCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DirtyFilesTest(GitRepoCase):
+    def test_tracked_changes_only(self):
+        self.write("b.txt", "b\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+            "commit", "-q", "-m", "init")
+        self.write("a.txt", "changed\n")
+        git(self.repo, "mv", "b.txt", "c.txt")
+        self.write("new.txt", "untracked\n")
+        self.assertEqual(sorted(mgit.Repo(self.repo).dirty_files()), ["a.txt", "c.txt"])

@@ -19,8 +19,8 @@ CFG = {"version": 1, "backlog": {"type": "github"}, "base_branch": "main",
 
 
 class FakeRepo:
-    def __init__(self, branch="feat/barra", changed=(), dirty=False):
-        self._branch, self.changed, self._dirty, self.pushed = branch, list(changed), dirty, []
+    def __init__(self, branch="feat/barra", changed=(), dirty=()):
+        self._branch, self.changed, self._dirty, self.pushed = branch, list(changed), list(dirty), []
 
     def branch(self):
         return self._branch
@@ -28,7 +28,7 @@ class FakeRepo:
     def head_tree(self):
         return HEAD
 
-    def dirty(self):
+    def dirty_files(self):
         return self._dirty
 
     def changed_files(self, base):
@@ -87,6 +87,11 @@ class GatesTest(unittest.TestCase):
         self.assertEqual(ship.pending_gates(CFG, s, changed, HEAD), [])
         self.assertEqual(len(s["gates"]), 1)
 
+    def test_excluded_paths_need_no_gate(self):
+        cfg = dict(CFG, gates=[{"name": "art", "paths": ["game/assets/**", "!**/*.import"]}])
+        self.assertEqual(ship.pending_gates(cfg, self.state(), ["game/assets/hp.png.import"], HEAD), [])
+        self.assertEqual(len(ship.pending_gates(cfg, self.state(), ["game/assets/hp.png"], HEAD)), 1)
+
     def test_untouched_paths_need_no_gate(self):
         self.assertEqual(ship.pending_gates(CFG, self.state(), ["game/player.gd"], HEAD), [])
 
@@ -129,7 +134,8 @@ class ShipCommandTest(unittest.TestCase):
         os.environ["MAKEITSO_FORMAT"] = "json"
         self.gh = FakeGitHub()
         self.gh.add_issue(12, "Barra de vida")
-        self.store = Store(self.root, self.gh.adapter(), CFG)
+        self.cfg = json.loads(json.dumps(CFG))
+        self.store = Store(self.root, self.gh.adapter(), self.cfg)
         self.prs = FakePRs()
         self.repo = FakeRepo(changed=["game/assets/hp.png"])
         self.cli("task", "start", "#12")
@@ -182,8 +188,15 @@ class ShipCommandTest(unittest.TestCase):
         self.assertEqual(self.store.load()["skips"], [])
 
     def test_dirty_tree_warns(self):
-        self.repo._dirty = True
+        self.repo._dirty = ["game/player.gd"]
         self.assertEqual(json.loads(self.cli("ship")[1])["warning"], "uncommitted changes are not in the PR")
+
+    def test_ignore_dirty(self):
+        self.cfg["ignore_dirty"] = ["**/*.import"]
+        self.repo._dirty = ["game/assets/hp.png.import"]
+        self.assertNotIn("warning", json.loads(self.cli("ship")[1]))
+        self.repo._dirty.append("game/player.gd")
+        self.assertIn("warning", json.loads(self.cli("ship")[1]))
 
     def test_refuses_base_branch(self):
         self.repo._branch = "main"

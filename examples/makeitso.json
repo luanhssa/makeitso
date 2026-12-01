@@ -4,8 +4,9 @@
   "backlog": { "type": "github" },
   "base_branch": "main",
   "verify": { "command": "bash scripts/check.sh", "timeout_s": 900 },
+  "ignore_dirty": ["**/*.meta"],
   "gates": [
-    { "name": "design-review", "paths": ["assets/**", "src/ui/**"], "role": "art" }
+    { "name": "design-review", "paths": ["assets/**", "src/ui/**", "!**/*.meta"], "role": "art" }
   ],
   "roles": { "qa": "docs/roles/qa.md" }
 }
