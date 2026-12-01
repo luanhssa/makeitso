@@ -16,7 +16,8 @@ Starts only with `makeitso verify` green for the current code (`makeitso next` s
   nothing outside the steps changed (files, renames, extra "improvements"); no debug output left behind.
 - Look for what was not foreseen and what was left out: error paths, empty and null values, callers of changed
   code.
-- Apply the project's own definition of done when its CLAUDE.md, AGENTS.md or a role file points to one.
+- Apply the project's own definition of done: the file in `done` of `.claude/makeitso.json`, or the one its
+  CLAUDE.md, AGENTS.md or a role file points to.
 - Confirm in the code before reporting a bug. Do not report style with no effect.
 
 ## Independent review (high risk only)

@@ -49,6 +49,11 @@
         }
       }
     },
+    "done": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Project file with the definition of done; review applies it."
+    },
     "roles": {
       "type": "object",
       "additionalProperties": false,

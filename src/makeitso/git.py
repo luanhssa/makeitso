@@ -42,6 +42,21 @@ def tree(root: Path) -> str:
         return _git(root, "write-tree", env=env)
 
 
+def remote_ref_with(start: Path, rel: str) -> Optional[str]:
+    """The remote branch (origin/HEAD, origin/main, origin/master) that has `rel`, when the checkout lacks it."""
+    try:
+        top = Path(_git(start, "rev-parse", "--show-toplevel"))
+    except (GitError, OSError):
+        return None
+    for ref in ("origin/HEAD", "origin/main", "origin/master"):
+        try:
+            if _git(top, "ls-tree", "--name-only", ref, "--", rel):
+                return _git(top, "rev-parse", "--abbrev-ref", ref) if ref == "origin/HEAD" else ref
+        except GitError:
+            continue
+    return None
+
+
 def tree_or_none(root: Path) -> Optional[str]:
     try:
         return tree(root)
