@@ -93,7 +93,7 @@ def section(state: dict, head_tree: str, gates: List[dict], code_repo: str) -> s
         lines.append("- Achados abertos: " + "; ".join(f"{f['id']}. {f['text']}" for f in open_f))
     open_b = [b for b in state["bugs"] if b["status"] == "open"]
     if open_b:
-        lines.append("- Bugs abertos: " + "; ".join(f"{b['id']}. {b['text']}" for b in open_b))
+        lines.append("- Bugs abertos: " + "; ".join(_bug_pt(b) for b in open_b))
     why_pt = {"never ran": "não rodou", "failed": "falhou", "ran on other code": "rodou em outro código"}
     for g in gates:
         lines.append(f"- Portão **{g['name']}** {why_pt[g['why']]} (mexe em {_files_pt(g['files'])})")
@@ -102,6 +102,14 @@ def section(state: dict, head_tree: str, gates: List[dict], code_repo: str) -> s
             f"{task.PHASE_PT[s['from']]} → {task.PHASE_PT[s['to']]}" for s in state["skips"]))
     lines += ["", closing_line(state["task"]["ref"], code_repo), END]
     return "\n".join(lines)
+
+
+SEVERITY_PT = {"blocker": "bloqueia", "major": "grave", "minor": "leve"}
+
+
+def _bug_pt(bug: dict) -> str:
+    sev = SEVERITY_PT.get(bug.get("severity", ""))
+    return f"{bug['id']}. {bug['text']}" + (f" ({sev})" if sev else "")
 
 
 def _rec_pt(rec, head_tree: str, good, yes: str, no: str) -> str:

@@ -89,6 +89,7 @@
         "properties": {
           "id": { "type": "integer", "minimum": 1 },
           "text": { "type": "string", "minLength": 1 },
+          "severity": { "enum": ["blocker", "major", "minor"] },
           "status": { "enum": ["open", "closed"] }
         }
       }

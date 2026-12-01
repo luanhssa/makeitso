@@ -46,7 +46,15 @@ Each repo opts in with `.claude/makeitso.json`. Without it, the plugin does noth
 }
 ```
 
-Optional `done` points to the project's definition of done, which the review applies.
+Optional `done` points to the project's definition of done, which the review and `qa` apply.
+
+Optional `roles` points each role skill to a project file with what is specific to it (how to run the product,
+the style guide, the check commands). The skills stay generic:
+
+- `/makeitso:qa` tests a delivery against its criteria and records bugs (`makeitso task bug add ... --severity`).
+- `/makeitso:art` keeps the look and the asset licenses; it calls `art-inspect` before showing anything.
+- `/makeitso:art-inspect` runs the project's visual checks, looks at the images and records the gates whose
+  `role` is `art-inspect`.
 
 Gate `paths` and `ignore_dirty` take globs (`**` for any folders); in `paths`, a leading `!` excludes. `ignore_dirty` lists tracked files that tools rewrite on every build, so `ship` does not warn about them.
 

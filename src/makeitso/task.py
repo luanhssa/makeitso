@@ -108,9 +108,12 @@ def resolve_finding(state: dict, finding_id: int) -> dict:
     return change(state, lambda s: find(s["findings"], finding_id, "finding").__setitem__("status", "resolved"))
 
 
-def add_bug(state: dict, text: str) -> dict:
+def add_bug(state: dict, text: str, severity: Optional[str] = None) -> dict:
     def fn(s):
-        s["bugs"].append({"id": next_id(s["bugs"]), "text": text, "status": "open"})
+        item = {"id": next_id(s["bugs"]), "text": text, "status": "open"}
+        if severity:
+            item["severity"] = severity
+        s["bugs"].append(item)
     return change(state, fn)
 
 

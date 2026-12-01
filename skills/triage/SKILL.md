@@ -36,6 +36,6 @@ Check each one against the code and the brief before classifying:
 
 ## Bug found while testing
 
-Record it with `makeitso task bug add "<steps; expected; actual>"`. It belongs to this task when it breaks an
+Record it with `makeitso task bug add "<steps; expected; actual>" --severity blocker|major|minor`. It belongs to this task when it breaks an
 acceptance criterion or was caused by this diff; otherwise it is out of scope and becomes a separate issue (ask
 before creating it).

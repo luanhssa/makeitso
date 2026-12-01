@@ -30,11 +30,12 @@ Nothing blocks.
 5. Reminder hooks.
 6. `ship`, `pr feedback` and gates.
 7. Technical flow: skills and agents.
+8. Role skills `qa` (records bugs), `art` and `art-inspect` (record gates); what is specific to a project stays
+   in the files listed under `roles` in the config.
 
 ## Next
 
-- Role skills (`qa`, `art`, `art-inspect`, `gd`, `mkt`) that record bugs and gates; what is specific to a project
-  stays in project files listed under `roles` in the config.
+- Role skills `gd` and `mkt`, in the same format as `qa`, `art` and `art-inspect`.
 - Jira adapter: `APP-123` keys, configurable transitions, state comment, link in the PR title.
 - Measure on real tasks: token use against the previous flow, TOON against JSON, and whether reminders are enough
   without locks.
