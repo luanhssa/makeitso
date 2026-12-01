@@ -14,7 +14,8 @@ or any plan: your independence is why you exist.
 1. Read the brief you were given.
 2. `git diff --stat $(git merge-base origin/<base> HEAD)` first (base: the repo's default branch), then the diff
    file by file, plus `git status --short` for new files. Open surrounding code only to understand the impact.
-3. Apply the project's definition of done when its CLAUDE.md or AGENTS.md points to one.
+3. Apply the project's definition of done: the file in `done` of `.claude/makeitso.json`, or the one its CLAUDE.md
+   or AGENTS.md points to.
 4. Look for: an acceptance criterion with no test or no way to check it; bugs (error paths, null and empty
    values, ordering, lifetimes, regressions in callers); hard-coded values that belong in data or config;
    anything out of scope that changed.

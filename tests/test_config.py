@@ -90,6 +90,10 @@ class CheckTest(RepoCase):
         errors = self.write(self.cfg(roles={"gd": "docs/roles/gd.md"}))
         self.assertEqual(errors, ["$.roles.gd: file not found: docs/roles/gd.md"])
 
+    def test_done_file_must_exist(self):
+        self.assertEqual(self.write(self.cfg(done="docs/roles/qa.md")), [])
+        self.assertEqual(self.write(self.cfg(done="docs/pronto.md")), ["$.done: file not found: docs/pronto.md"])
+
     def test_unknown_role(self):
         errors = self.write(self.cfg(roles={"dev": "docs/roles/qa.md"}))
         self.assertEqual(len(errors), 1)

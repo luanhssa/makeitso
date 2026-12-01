@@ -73,6 +73,9 @@ def _semantic(cfg: dict, root: Path) -> List[str]:
     if ("/" in program or "\\" in program) and not (root / program).exists():
         errors.append(f"$.verify.command: file not found: {program}")
 
+    if "done" in cfg and not (root / cfg["done"]).is_file():
+        errors.append(f"$.done: file not found: {cfg['done']}")
+
     for role, rel in cfg.get("roles", {}).items():
         if not (root / rel).is_file():
             errors.append(f"$.roles.{role}: file not found: {rel}")

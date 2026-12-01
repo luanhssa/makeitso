@@ -43,6 +43,8 @@ Each repo opts in with `.claude/makeitso.json`. Without it, the plugin does noth
 }
 ```
 
+Optional `done` points to the project's definition of done, which the review applies.
+
 Full example: [examples/makeitso.json](examples/makeitso.json). Schema: [schema/config.schema.json](schema/config.schema.json).
 
 ```

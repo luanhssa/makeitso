@@ -183,10 +183,18 @@ def _err(exc: Exception, code: int) -> int:
     return code
 
 
+def _no_config(start: Path) -> str:
+    msg = f"no {config.CONFIG_PATH.as_posix()} in this repo"
+    ref = git.remote_ref_with(start, config.CONFIG_PATH.as_posix())
+    if ref:
+        msg += f"; it exists on {ref}: update this checkout or create a worktree from {ref}"
+    return msg
+
+
 def _store(start: Path) -> Store:
     path = config.find_config(start)
     if path is None:
-        raise _UsageError(f"no {config.CONFIG_PATH.as_posix()} in this repo")
+        raise _UsageError(_no_config(start))
     cfg, errors = config.check(path)
     if errors:
         raise _UsageError(f"config invalid, run makeitso config check: {errors[0]}")
@@ -196,7 +204,7 @@ def _store(start: Path) -> Store:
 def _config_check(args: argparse.Namespace) -> int:
     path = args.file or config.find_config(Path.cwd())
     if path is None:
-        print(f"no {config.CONFIG_PATH.as_posix()} in this repo", file=sys.stderr)
+        print(_no_config(Path.cwd()), file=sys.stderr)
         return USAGE
     _, errors = config.check(path)
     if errors:

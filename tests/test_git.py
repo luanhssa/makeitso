@@ -40,3 +40,19 @@ class TreeTest(GitRepoCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RemoteRefTest(GitRepoCase):
+    def test_config_only_on_origin(self):
+        self.write(".claude/makeitso.json", "{}")
+        git(self.repo, "add", "-A")
+        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+            "commit", "-q", "-m", "config")
+        git(self.repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        rel = ".claude/makeitso.json"
+        self.assertEqual(mgit.remote_ref_with(self.repo, rel), "origin/main")
+        self.assertIsNone(mgit.remote_ref_with(self.repo, "other.json"))
+
+    def test_not_a_repo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(mgit.remote_ref_with(Path(tmp), ".claude/makeitso.json"))
