@@ -55,7 +55,7 @@ Show the user in up to 15 lines: verdict, what was answered, assumptions, open q
 ## 5. Publish
 
 Comment the summary on the issue with `gh issue comment` (criteria, out of scope, assumptions, open questions),
-in Portuguese. Rewriting the issue body or creating issues for a split: offer it and do it only on a yes.
+in the project language. Rewriting the issue body or creating issues for a split: offer it and do it only on a yes.
 
 ## 6. Hand over
 

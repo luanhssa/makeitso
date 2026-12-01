@@ -85,7 +85,7 @@ def _parser() -> argparse.ArgumentParser:
     vf.set_defaults(func=_verify)
 
     sh = sub.add_parser("ship", help="push, open or update the pull request, say what is missing")
-    sh.add_argument("--title", help="PR title, e.g. 'feat: barra de vida' (default: issue title)")
+    sh.add_argument("--title", help="PR title, e.g. 'feat: health bar' (default: issue title)")
     sh.add_argument("--body-file", type=Path, help="PR content written by the agent; makeitso adds its section")
     _format_arg(sh)
     sh.set_defaults(func=_ship)
