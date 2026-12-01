@@ -63,7 +63,7 @@ def _parser() -> argparse.ArgumentParser:
     iss = sub.add_parser("issue", help="read the backlog")
     iss_sub = iss.add_subparsers(metavar="<action>")
     ish = iss_sub.add_parser("show", help="issue with parent, children and related issues")
-    ish.add_argument("ref", help="#12, owner/repo#12 or issue URL")
+    ish.add_argument("ref", help="#12, owner/repo#12, issue URL or Jira key APP-123")
     ish.add_argument("--body", action="store_true", help="include the issue body")
     _format_arg(ish)
     ish.set_defaults(func=_issue_show)
@@ -115,8 +115,9 @@ def _parser() -> argparse.ArgumentParser:
     s.set_defaults(func=_task_review)
 
     s = ts.add_parser("start", help="start or resume the task of an issue")
-    s.add_argument("ref", help="#12, owner/repo#12 or issue URL")
+    s.add_argument("ref", help="#12, owner/repo#12, issue URL or Jira key APP-123")
     s.add_argument("--risk", choices=["low", "medium", "high"])
+    s.add_argument("--title", help="issue title; required to start a Jira task (makeitso does not read Jira)")
     s.set_defaults(func=_task_start)
 
     s = ts.add_parser("risk", help="set the task risk")
@@ -221,7 +222,7 @@ def _config_check(args: argparse.Namespace) -> int:
 def _issue_show(args) -> int:
     info = args.store_factory(Path.cwd()).backlog.issue(args.ref)
     if not args.body:
-        info.pop("body")
+        info.pop("body", None)
     _print(info, args.format)
     return OK
 
@@ -335,9 +336,13 @@ def _tree(store) -> str:
 
 
 def _task_start(args) -> int:
-    state, created = args.store_factory(Path.cwd()).start(args.ref, args.risk)
+    store = args.store_factory(Path.cwd())
+    state, created = store.start(args.ref, args.risk, args.title)
     verb = "started" if created else "resumed"
     print(f"{verb} {state['task']['ref']}: phase {state['phase']}, risk {state['task']['risk']}")
+    hint = store.backlog.hint("start", state["task"]["ref"]) if created else None
+    if hint:
+        print(f"next: {hint}")
     return OK
 
 

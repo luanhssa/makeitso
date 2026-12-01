@@ -62,8 +62,8 @@ def _semantic(cfg: dict, root: Path) -> List[str]:
                 errors.append(f"$.backlog: jira needs '{key}'")
         if "repo" in backlog:
             errors.append("$.backlog.repo: only for github")
-    elif {"site", "project"} & set(backlog):
-        errors.append("$.backlog: 'site' and 'project' are only for jira")
+    elif {"site", "project", "transitions"} & set(backlog):
+        errors.append("$.backlog: 'site', 'project' and 'transitions' are only for jira")
 
     names = [g["name"] for g in cfg.get("gates", [])]
     for name in sorted({n for n in names if names.count(n) > 1}):

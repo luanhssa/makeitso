@@ -11,12 +11,21 @@
       "type": "object",
       "required": ["type"],
       "additionalProperties": false,
-      "description": "Where tasks come from. github uses gh; jira uses the REST API with a token from .env.",
+      "description": "Where tasks come from. github uses gh and keeps the task state in an issue comment; jira keeps it only in .makeitso/ and the agent talks to Jira through the Atlassian MCP.",
       "properties": {
         "type": { "enum": ["github", "jira"] },
         "repo": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", "description": "github: owner/name. Default: the origin remote." },
         "site": { "type": "string", "pattern": "^[A-Za-z0-9.-]+$", "description": "jira: host, such as acme.atlassian.net." },
-        "project": { "type": "string", "pattern": "^[A-Z][A-Z0-9]+$", "description": "jira: project key, such as APP." }
+        "project": { "type": "string", "pattern": "^[A-Z][A-Z0-9]+$", "description": "jira: project key, such as APP." },
+        "transitions": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "jira: status the agent moves the issue to after each event, such as In Progress.",
+          "properties": {
+            "start": { "type": "string", "minLength": 1, "description": "After makeitso task start creates the task." },
+            "ship": { "type": "string", "minLength": 1, "description": "After makeitso ship opens or updates the PR." }
+          }
+        }
       }
     },
     "base_branch": { "type": "string", "minLength": 1, "description": "Branch PRs target. Default: the remote default branch." },
