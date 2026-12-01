@@ -106,7 +106,7 @@ class ShipTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         cfg = {"version": 1, "backlog": {"type": "jira", "site": SITE, "project": "APP",
                                          "transitions": TRANSITIONS},
-               "base_branch": "main", "verify": {"command": "bash check.sh"}}
+               "base_branch": "main", "verify": {"command": "bash check.sh"}, "language": "pt-BR"}
         self.store = Store(Path(tmp.name), jira(TRANSITIONS), cfg)
         self.store.start("APP-12", "low", "Barra de vida")
 
