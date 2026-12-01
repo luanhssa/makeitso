@@ -45,6 +45,8 @@ purpose.
    the updated base (keep the current branch if it is already a work branch), then
    `makeitso task start <ref> --risk <risk>` with the risk from `makeitso:triage`. Say the risk and why in one
    line. Work already on the branch that you did not make: run `/makeitso:check` instead.
+   **Jira** (`backlog.type` is `jira`): the script does not read Jira. Read the issue, its parent and subtasks
+   with the Atlassian MCP instead of `makeitso issue show`, and pass `--title "<issue title>"` to `task start`. Do what its `next:` line says (move the issue) with the MCP.
 2. **Brief** (medium and high risk). Fill what the issue, the code and the docs answer; question the rest:
    why the task exists, how the user notices it worked, contradictions with related issues and current
    behavior, acceptance criteria that can be checked, out of scope. Record it with
@@ -61,7 +63,7 @@ purpose.
 7. **Ship.** Write the PR body to a temporary file in Portuguese: **Problema**, **O que mudou** (up to 5
    lines), **Como validar** (3 to 6 lines), or the repo's PR template if it has one. Then
    `makeitso ship --title "<type>: <summary in Portuguese>" --body-file <file>`; it pushes, adds its section and
-   the closing line, and lists what is missing. A missing gate: run the role skill its `role` names
+   the closing line, and lists what is missing. A `next` in the report (Jira): do it with the Atlassian MCP. A missing gate: run the role skill its `role` names
    (`/makeitso:art-inspect`, `/makeitso:qa`), which records it, or ask the user.
 8. **Report** to the user in up to 8 lines: PR link, verify result, findings accepted and refused, how to
    validate. `makeitso status` gives the summary lines.

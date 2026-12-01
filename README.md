@@ -22,7 +22,8 @@ and the rules; hooks remind the agent at the right moments; skills are left for 
   and validates every write.
 - Hooks remind instead of block: the current task and next step when a session starts, a note when a session
   ends with edits after the last check, and a nudge to use `makeitso ship` instead of `gh pr create`.
-- Backlogs: GitHub Issues and Jira, set per project.
+- Backlogs: GitHub Issues and Jira, set per project. With Jira the state stays in `.makeitso/` on the machine,
+  and the agent reads and moves issues through the Atlassian MCP.
 
 ## Install
 
@@ -45,6 +46,29 @@ Each repo opts in with `.claude/makeitso.json`. Without it, the plugin does noth
   "verify": { "command": "bash scripts/check.sh" }
 }
 ```
+
+### Jira
+
+The script does not call Jira, so no token is needed. Connect the
+[Atlassian MCP](https://www.atlassian.com/platform/remote-mcp-server) in Claude Code; the agent uses it to read
+the issue, move it between statuses and comment the pull request link.
+
+```json
+"backlog": {
+  "type": "jira",
+  "site": "acme.atlassian.net",
+  "project": "APP",
+  "transitions": { "start": "In Progress", "ship": "In Review" }
+}
+```
+
+- Tasks take a key (`/makeitso APP-123`), a bare number in the project (`123`) or an issue URL.
+- `makeitso task start APP-123 --title "..."` needs the title, read by the agent through the MCP.
+- The task state lives only in `.makeitso/` on that machine: there is no state comment on the issue, so
+  another machine does not see the task.
+- `transitions` (optional) names the status for each event; the script prints what to do and the agent does it.
+- `makeitso ship` puts the issue link in the PR body. The key goes in the branch, commits or PR title only if
+  the project's own rules ask for it. The code host is still GitHub.
 
 Optional `done` points to the project's definition of done, which the review and `qa` apply.
 

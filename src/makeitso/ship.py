@@ -73,7 +73,9 @@ def record_gate(state: dict, name: str, tree: str, ok: bool, note: Optional[str]
 
 # --- PR body -----------------------------------------------------------------
 
-def closing_line(task_ref: str, code_repo: str) -> str:
+def closing_line(task_ref: str, code_repo: str, url: Optional[str] = None) -> str:
+    if url:
+        return f"Tarefa: [{task_ref}]({url})"  # Jira: no closing keyword
     repo, _, num = task_ref.rpartition("#")
     if repo == code_repo:
         return f"Closes #{num}"
@@ -82,7 +84,7 @@ def closing_line(task_ref: str, code_repo: str) -> str:
     return f"Tarefa: {task_ref}"  # Jira key: no closing keyword
 
 
-def section(state: dict, head_tree: str, gates: List[dict], code_repo: str) -> str:
+def section(state: dict, head_tree: str, gates: List[dict], code_repo: str, url: Optional[str] = None) -> str:
     """The part of the PR body makeitso owns, in Portuguese."""
     v, r = state.get("verify"), state.get("review")
     lines = [START, "---", f"**makeitso** · {state['task']['ref']}", ""]
@@ -100,7 +102,7 @@ def section(state: dict, head_tree: str, gates: List[dict], code_repo: str) -> s
     if state["skips"]:
         lines.append("- Fases puladas: " + "; ".join(
             f"{task.PHASE_PT[s['from']]} → {task.PHASE_PT[s['to']]}" for s in state["skips"]))
-    lines += ["", closing_line(state["task"]["ref"], code_repo), END]
+    lines += ["", closing_line(state["task"]["ref"], code_repo, url), END]
     return "\n".join(lines)
 
 
@@ -157,16 +159,18 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
     ignored = path_matcher(cfg.get("ignore_dirty", []))
     dirty = [f for f in repo.dirty_files() if not ignored(f)]
 
+    ref = state["task"]["ref"]
+    url = store.backlog.url(ref)
     repo.push(branch)
     pr = prs.find(branch)
     if pr is None:
         content = body if body is not None else default_body(state)
-        sect = section(state, head_tree, gates, prs.repo)
+        sect = section(state, head_tree, gates, prs.repo, url)
         pr = prs.create(title or state["task"]["title"], branch, base, compose(content, sect))
         created = True
     else:
         content = body if body is not None else pr["body"]
-        sect = section(state, head_tree, gates, prs.repo)
+        sect = section(state, head_tree, gates, prs.repo, url)
         pr = prs.update(pr["number"], compose(content, sect), title)
         created = False
 
@@ -180,6 +184,9 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
         missing.insert(0, "verify green on the pushed code")
     missing += [f"gate {g['name']} ({g['why']})" for g in gates]
     report = {"pr": pr["number"], "url": pr["url"], "created": created, "missing": missing}
+    hint = store.backlog.hint("ship", ref)
+    if hint:
+        report["next"] = hint
     if dirty:
         report["warning"] = "uncommitted changes are not in the PR"
     return report

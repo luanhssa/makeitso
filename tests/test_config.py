@@ -71,9 +71,17 @@ class CheckTest(RepoCase):
         good = {"type": "jira", "site": "acme.atlassian.net", "project": "APP"}
         self.assertEqual(self.write(self.cfg(backlog=good)), [])
 
+    def test_jira_transitions(self):
+        good = {"type": "jira", "site": "acme.atlassian.net", "project": "APP",
+                "transitions": {"start": "In Progress", "ship": "In Review"}}
+        self.assertEqual(self.write(self.cfg(backlog=good)), [])
+        bad = dict(good, transitions={"done": "Done"})
+        self.assertEqual(len(self.write(self.cfg(backlog=bad))), 1)
+        self.assertIn("done", self.write(self.cfg(backlog=bad))[0])
+
     def test_jira_fields_on_github(self):
         errors = self.write(self.cfg(backlog={"type": "github", "project": "APP"}))
-        self.assertEqual(errors, ["$.backlog: 'site' and 'project' are only for jira"])
+        self.assertEqual(errors, ["$.backlog: 'site', 'project' and 'transitions' are only for jira"])
 
     def test_duplicate_gate(self):
         gate = {"name": "art", "paths": ["a/**"]}

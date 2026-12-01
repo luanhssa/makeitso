@@ -61,12 +61,14 @@ class Store:
 
     # --- start, load, save ---------------------------------------------------
 
-    def start(self, ref: str, risk: Optional[str]) -> Tuple[dict, bool]:
+    def start(self, ref: str, risk: Optional[str], title: Optional[str] = None) -> Tuple[dict, bool]:
         """Create the state comment, or resume the one on the issue.
 
-        Returns (state, created).
+        Returns (state, created). A backlog that keeps no state starts from the local cache and needs title.
         """
         ref = self.backlog.normalize(ref)
+        if not self.backlog.keeps_state:
+            return self._start_local(ref, risk, title)
         comment = self.backlog.find_state_comment(ref)
         if comment:
             state = task.parse(comment.body)
@@ -82,6 +84,22 @@ class Store:
         self._save_cache(ref, created.id, created.body, state, pending=False)
         return state, True
 
+    def _start_local(self, ref: str, risk: Optional[str], title: Optional[str]) -> Tuple[dict, bool]:
+        state = self._read_cache(ref).get("state")
+        if state:
+            self._set_current(ref)
+            if title and title != state["task"]["title"]:
+                state = self.save(task.change(state, lambda s: s["task"].__setitem__("title", title)))
+            if risk and risk != state["task"]["risk"]:
+                state = self.save(task.set_risk(state, risk))
+            return state, False
+        if not title:
+            raise task.TaskError(f"{ref}: pass --title (makeitso does not read this backlog)")
+        state = task.new(ref, title, risk or "medium")
+        self._set_current(ref)
+        self._save_cache(ref, None, None, state, pending=False)
+        return state, True
+
     def cached(self) -> Optional[dict]:
         """Local copy of the current task, without touching the network. None when there is none."""
         try:
@@ -94,6 +112,10 @@ class Store:
         """State of the current task, refreshed from the issue when it is reachable."""
         ref = self.current()
         cache = self._read_cache(ref)
+        if not self.backlog.keeps_state:
+            if not cache.get("state"):
+                raise NoTaskError(f"no local state for {ref}: run makeitso task start {ref} --title ...")
+            return cache["state"]
         if cache.get("pending"):
             # A local change never reached the issue: push it first.
             return self.save(cache["state"])
@@ -115,6 +137,9 @@ class Store:
     def save(self, state: dict) -> dict:
         """Write state to the issue. Keeps it locally as pending if that fails."""
         ref = self.current()
+        if not self.backlog.keeps_state:
+            self._save_cache(ref, None, None, state, pending=False)
+            return state
         cache = self._read_cache(ref)
         body = task.render(state)
         self._save_cache(ref, cache.get("comment_id"), None, state, pending=True,

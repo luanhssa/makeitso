@@ -12,7 +12,8 @@ not need to ask the basics. No code, no branch. Talk to the user in Brazilian Po
 ## 1. Read the minimum
 
 - `makeitso issue show <ref> --body`. Open a sibling's body only when its title hints at overlap, dependency or
-  conflict.
+  conflict. Jira backlog: the script does not read Jira; read the issue and its relatives with the Atlassian MCP,
+  pass `--title "<issue title>"` to `makeitso task start` and post the issue comment with the MCP.
 - The project's design documents on the subject, when its CLAUDE.md or AGENTS.md points to them.
 - Check in the code what you can (does the system exist? is the current behavior what the issue says?). Wide
   searches go to `makeitso:explorer`.

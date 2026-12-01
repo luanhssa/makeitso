@@ -12,6 +12,8 @@ Nothing blocks.
   findings, bugs, gates), kept in a hidden block of an issue comment. The visible part lists the steps. A local
   copy is only a cache; the script writes to the issue only when something changes, and refuses to overwrite a
   comment that changed since it was read.
+- **Jira**: the script never calls Jira. The state stays in the local copy only, and the agent reads issues,
+  moves them (`transitions` in the config) and comments the PR link through the Atlassian MCP.
 - **Phases** are free: the phase the evidence reaches is computed, moving forward without the conditions
   records a skip, and going back is always free.
 - **Hooks only remind**: SessionStart gives the current task and next step, Stop warns once about edits after
@@ -33,10 +35,11 @@ Nothing blocks.
 8. Role skills `qa` (records bugs), `art` and `art-inspect` (record gates); what is specific to a project stays
    in the files listed under `roles` in the config.
 9. Role skills `gd` (design document and backlog) and `mkt` (store page and launch), in the same format.
+10. Jira backlog: `APP-123` keys, state kept locally, configurable transitions done by the agent through the
+    Atlassian MCP, issue link in the PR body.
 
 ## Next
 
-- Jira adapter: `APP-123` keys, configurable transitions, state comment, link in the PR title.
 - Measure on real tasks: token use against the previous flow, TOON against JSON, and whether reminders are enough
   without locks.
 

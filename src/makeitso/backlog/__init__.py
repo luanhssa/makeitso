@@ -17,6 +17,9 @@ class Comment:
 class Backlog:
     """Interface every adapter implements."""
 
+    # False: the backlog holds no state comment and the task state lives only in .makeitso/.
+    keeps_state = True
+
     def normalize(self, ref: str) -> str:
         """Full, stable ref from what the user typed (#12 -> owner/repo#12)."""
         raise NotImplementedError
@@ -37,10 +40,22 @@ class Backlog:
     def update_comment(self, ref: str, comment_id: str, body: str) -> Comment:
         raise NotImplementedError
 
+    def url(self, ref: str) -> Optional[str]:
+        """Web link to the issue, when the ref alone gives it."""
+        return None
+
+    def hint(self, event: str, ref: str) -> Optional[str]:
+        """What the agent must do in the backlog after an event (start, ship), or None."""
+        return None
+
 
 def from_config(cfg: dict) -> Backlog:
     kind = cfg["backlog"]["type"]
     if kind == "github":
         from makeitso.backlog.github import GitHub
         return GitHub(cfg["backlog"].get("repo"))
+    if kind == "jira":
+        from makeitso.backlog.jira import Jira
+        b = cfg["backlog"]
+        return Jira(b["site"], b["project"], b.get("transitions"))
     raise BacklogError(f"backlog '{kind}' is not supported yet")
