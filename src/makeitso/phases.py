@@ -40,11 +40,26 @@ def missing(state: dict, phase: str, tree: Optional[str]) -> List[Missing]:
     return out
 
 
+PLANNING = ("brief", "plan")
+
+
+def _gaps(state: dict, phase: str, tree: Optional[str]) -> List[Missing]:
+    """Like `missing`, but a recorded skip over `phase` waives its planning conditions.
+
+    A task adopted mid-way (a branch started outside the flow) jumps over brief and plan on purpose;
+    conditions about the code (steps, verify, review, findings) still count.
+    """
+    pos = PHASES.index(phase)
+    skipped = any(PHASES.index(s["from"]) < pos <= PHASES.index(s["to"]) for s in state["skips"])
+    gaps = missing(state, phase, tree)
+    return [m for m in gaps if m[0] not in PLANNING] if skipped else gaps
+
+
 def reached(state: dict, tree: Optional[str]) -> str:
     """The furthest phase whose conditions, and those of every phase before it, are met."""
     last = PHASES[0]
     for phase in PHASES[1:]:
-        if missing(state, phase, tree):
+        if _gaps(state, phase, tree):
             break
         last = phase
     return last
@@ -111,7 +126,7 @@ def next_info(state: dict, tree: Optional[str]) -> dict:
     if top != PHASES[-1]:
         nxt = PHASES[PHASES.index(top) + 1]
         info["next"] = nxt
-        info["missing"] = [describe(m) for m in missing(state, nxt, tree)]
+        info["missing"] = [describe(m) for m in _gaps(state, nxt, tree)]
     info["warnings"] = warnings(state, tree)
     return info
 
@@ -186,7 +201,7 @@ def follow(state: dict, tree: Optional[str]) -> dict:
     pos = PHASES.index(state["phase"])
     best = None
     for phase in PHASES[pos + 1:PHASES.index(target) + 1]:
-        if missing(state, phase, tree):
+        if _gaps(state, phase, tree):
             break
         best = phase
     if best is None:
