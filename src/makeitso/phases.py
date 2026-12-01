@@ -100,23 +100,24 @@ def describe(m: Missing) -> str:
     }[code]
 
 
-def describe_pt(m: Missing) -> str:
+def describe_text(m: Missing, lang: str = "en") -> str:
     code, ids = m
-    nums = _join_pt([str(i) for i in ids])
+    nums = _join(lang, [str(i) for i in ids])
+    one = len(ids) == 1
     return {
-        "brief": "o brief",
-        "plan": "um plano com pelo menos um passo",
-        "steps": ("o passo " if len(ids) == 1 else "os passos ") + nums,
-        "verify": "verify verde no código atual",
-        "review": "revisão aprovada no código atual",
-        "findings": ("o achado " if len(ids) == 1 else "os achados ") + nums,
+        "brief": i18n.t(lang, "m_brief"),
+        "plan": i18n.t(lang, "m_plan"),
+        "steps": i18n.t(lang, "m_step" if one else "m_steps", ids=nums),
+        "verify": i18n.t(lang, "m_verify"),
+        "review": i18n.t(lang, "m_review"),
+        "findings": i18n.t(lang, "m_finding" if one else "m_findings", ids=nums),
     }[code]
 
 
-def _join_pt(items: List[str]) -> str:
+def _join(lang: str, items: List[str]) -> str:
     if len(items) < 2:
         return "".join(items)
-    return ", ".join(items[:-1]) + " e " + items[-1]
+    return ", ".join(items[:-1]) + i18n.t(lang, "and") + items[-1]
 
 
 def next_info(state: dict, tree: Optional[str]) -> dict:
@@ -131,37 +132,40 @@ def next_info(state: dict, tree: Optional[str]) -> dict:
     return info
 
 
-def status_pt(state: dict, tree: Optional[str]) -> List[str]:
-    """For the user, in Portuguese: a few short lines."""
+def summary(state: dict, tree: Optional[str], lang: str = "en") -> List[str]:
+    """For the user, in the project language: a few short lines."""
     t = state["task"]
+    x = lambda key, **kw: i18n.t(lang, key, **kw)
     lines = [
         f"{t['ref']} · {t['title']}",
-        f"fase: {i18n.PHASE['pt-BR'][state['phase']]} · risco: {i18n.RISK['pt-BR'][t['risk']]}",
+        x("s_phase_risk", phase=i18n.PHASE[lang][state["phase"]], risk=i18n.RISK[lang][t["risk"]]),
     ]
     if state["steps"]:
         done = sum(s["done"] for s in state["steps"])
-        lines.append(f"passos: {done} de {len(state['steps'])} feitos")
-    lines.append(f"verify: {_check_pt(state.get('verify'), tree, 'ok', True, 'verde', 'vermelho')}"
-                 f" · revisão: {_check_pt(state.get('review'), tree, 'verdict', 'approved', 'aprovada', 'pediu ajustes')}")
+        lines.append(x("s_steps", done=done, total=len(state["steps"])))
+    lines.append(x("s_checks",
+                   verify=_check_text(lang, state.get("verify"), tree, "ok", True, "green", "red"),
+                   review=_check_text(lang, state.get("review"), tree, "verdict", "approved", "approved", "changes")))
     open_f = sum(f["status"] == "open" for f in state["findings"])
     open_b = sum(b["status"] == "open" for b in state["bugs"])
     if open_f or open_b:
-        lines.append(f"achados abertos: {open_f} · bugs abertos: {open_b}")
+        lines.append(x("s_open_counts", findings=open_f, bugs=open_b))
     top = reached(state, tree)
     if top != PHASES[-1]:
         nxt = PHASES[PHASES.index(top) + 1]
         gaps = missing(state, nxt, tree)
-        lines.append(f"próxima fase: {i18n.PHASE['pt-BR'][nxt]}, falta {_join_pt([describe_pt(m) for m in gaps])}")
+        lines.append(x("s_next", phase=i18n.PHASE[lang][nxt],
+                       missing=_join(lang, [describe_text(m, lang) for m in gaps])))
     else:
-        lines.append("pronta para entregar")
+        lines.append(x("s_ready"))
     return lines
 
 
-def _check_pt(rec: Optional[dict], tree: Optional[str], key: str, good, yes: str, no: str) -> str:
+def _check_text(lang: str, rec: Optional[dict], tree: Optional[str], key: str, good, yes: str, no: str) -> str:
     if not rec:
-        return "não rodou"
-    word = yes if rec[key] == good else no
-    return word if tree and rec["sha"] == tree else f"{word}, mas o código mudou depois"
+        return i18n.t(lang, "never")
+    word = i18n.t(lang, yes if rec[key] == good else no)
+    return word if tree and rec["sha"] == tree else i18n.t(lang, "stale", word=word)
 
 
 # --- changes -------------------------------------------------------------------

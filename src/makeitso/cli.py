@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-from makeitso import __version__, backlog, config, forge, git, hooks, phases, ship, task, toon, verify
+from makeitso import __version__, backlog, config, forge, git, hooks, i18n, phases, ship, task, toon, verify
 from makeitso.backlog import BacklogError
 from makeitso.store import ConflictError, NoTaskError, Store
 
@@ -76,7 +76,7 @@ def _parser() -> argparse.ArgumentParser:
     _format_arg(nx)
     nx.set_defaults(func=_next)
 
-    st = sub.add_parser("status", help="short summary for the user, in Portuguese")
+    st = sub.add_parser("status", help="short summary for the user, in the project language")
     st.set_defaults(func=_status)
 
     vf = sub.add_parser("verify", help="run the project's verify command and record the result")
@@ -240,7 +240,7 @@ def _next(args) -> int:
 
 def _status(args) -> int:
     store = args.store_factory(Path.cwd())
-    print("\n".join(phases.status_pt(store.load(), git.tree_or_none(store.root))))
+    print("\n".join(phases.summary(store.load(), git.tree_or_none(store.root), i18n.language(store.config))))
     return OK
 
 

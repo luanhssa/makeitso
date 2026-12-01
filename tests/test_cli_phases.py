@@ -71,6 +71,8 @@ class PhaseCommandsTest(GitRepoCase):
         self.cli("verify")
         self.write("a.txt", "changed\n")
         self.assertEqual(self.next()["reached"], "verify")
+        self.assertIn("green, but the code changed after", self.cli("status")[1])
+        self.cfg["language"] = "pt-BR"
         self.assertIn("verde, mas o código mudou depois", self.cli("status")[1])
 
     def test_verify_fail_shows_tail_and_warns_on_second(self):
@@ -98,6 +100,8 @@ class PhaseCommandsTest(GitRepoCase):
         self.cli("verify")
         self.assertIn("review approved recorded", self.cli("task", "review", "approved")[1])
         self.assertEqual(self.next()["reached"], "ship")
+        self.assertEqual(self.cli("status")[1].splitlines()[-1], "ready to ship")
+        self.cfg["language"] = "pt-BR"
         self.assertEqual(self.cli("status")[1].splitlines()[-1], "pronta para entregar")
         state = json.loads(self.cli("show")[1])
         self.assertEqual(len(state["skips"]), 1)
