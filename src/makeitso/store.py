@@ -56,7 +56,7 @@ class Store:
         return ref
 
     def _set_current(self, ref: str) -> None:
-        self._ensure_dir()
+        self.ensure_dir()
         _write(self.dir / "current", ref + "\n")
 
     # --- start, load, save ---------------------------------------------------
@@ -163,7 +163,7 @@ class Store:
             return {}
 
     def _save_cache(self, ref, comment_id, body, state, pending, seen=None) -> None:
-        self._ensure_dir()
+        self.ensure_dir()
         data = {
             "ref": ref,
             "comment_id": comment_id,
@@ -173,7 +173,7 @@ class Store:
         }
         _write(self._cache_path(ref), json.dumps(data, ensure_ascii=False))
 
-    def _ensure_dir(self) -> None:
+    def ensure_dir(self) -> None:
         self.dir.mkdir(exist_ok=True)
         ignore = self.dir / ".gitignore"
         if not ignore.exists():

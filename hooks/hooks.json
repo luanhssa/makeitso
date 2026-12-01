@@ -1,5 +1,5 @@
 {
-  "description": "makeitso reminders: task context at start, one reminder before stopping, ship instead of gh pr create.",
+  "description": "makeitso reminders: task context at start or at the first Bash call inside the repo, one reminder before stopping, ship instead of gh pr create.",
   "hooks": {
     "SessionStart": [
       {
@@ -20,6 +20,14 @@
         "matcher": "Bash",
         "hooks": [
           { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/makeitso-hook\" pre-tool-use", "timeout": 10 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/makeitso-hook\" post-tool-use", "timeout": 10 }
         ]
       }
     ]
