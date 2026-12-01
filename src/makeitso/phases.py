@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
-from makeitso import task
+from makeitso import i18n, task
 
 PHASES = task.PHASES
 FAILS_WARN = 2    # verify failures in a row
@@ -136,7 +136,7 @@ def status_pt(state: dict, tree: Optional[str]) -> List[str]:
     t = state["task"]
     lines = [
         f"{t['ref']} · {t['title']}",
-        f"fase: {task.PHASE_PT[state['phase']]} · risco: {task.RISK_PT[t['risk']]}",
+        f"fase: {i18n.PHASE['pt-BR'][state['phase']]} · risco: {i18n.RISK['pt-BR'][t['risk']]}",
     ]
     if state["steps"]:
         done = sum(s["done"] for s in state["steps"])
@@ -151,7 +151,7 @@ def status_pt(state: dict, tree: Optional[str]) -> List[str]:
     if top != PHASES[-1]:
         nxt = PHASES[PHASES.index(top) + 1]
         gaps = missing(state, nxt, tree)
-        lines.append(f"próxima fase: {task.PHASE_PT[nxt]}, falta {_join_pt([describe_pt(m) for m in gaps])}")
+        lines.append(f"próxima fase: {i18n.PHASE['pt-BR'][nxt]}, falta {_join_pt([describe_pt(m) for m in gaps])}")
     else:
         lines.append("pronta para entregar")
     return lines

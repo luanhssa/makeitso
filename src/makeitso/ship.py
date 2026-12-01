@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import List, Optional
 
-from makeitso import phases, task
+from makeitso import i18n, phases, task
 
 START = "<!-- makeitso:pr -->"
 END = "<!-- /makeitso:pr -->"
@@ -101,16 +101,13 @@ def section(state: dict, head_tree: str, gates: List[dict], code_repo: str, url:
         lines.append(f"- Portão **{g['name']}** {why_pt[g['why']]} (mexe em {_files_pt(g['files'])})")
     if state["skips"]:
         lines.append("- Fases puladas: " + "; ".join(
-            f"{task.PHASE_PT[s['from']]} → {task.PHASE_PT[s['to']]}" for s in state["skips"]))
+            f"{i18n.PHASE['pt-BR'][s['from']]} → {i18n.PHASE['pt-BR'][s['to']]}" for s in state["skips"]))
     lines += ["", closing_line(state["task"]["ref"], code_repo, url), END]
     return "\n".join(lines)
 
 
-SEVERITY_PT = {"blocker": "bloqueia", "major": "grave", "minor": "leve"}
-
-
 def _bug_pt(bug: dict) -> str:
-    sev = SEVERITY_PT.get(bug.get("severity", ""))
+    sev = i18n.SEVERITY['pt-BR'].get(bug.get("severity", ""))
     return f"{bug['id']}. {bug['text']}" + (f" ({sev})" if sev else "")
 
 

@@ -8,19 +8,13 @@ import time
 from pathlib import Path
 from typing import List, Optional
 
+from makeitso import i18n
 from makeitso.schema import validate
 
 SCHEMA_FILE = Path(__file__).resolve().parents[2] / "schema" / "task.schema.json"
 PHASES = ["intake", "brief", "plan", "implement", "verify", "review", "ship"]
 MARKER = "<!-- makeitso:state v1 -->"
 DATA_RE = re.compile(r"<!-- makeitso:data\n(.*?)\n-->", re.S)
-
-PHASE_PT = {
-    "intake": "entrada", "brief": "brief", "plan": "plano", "implement": "implementação",
-    "verify": "verificação", "review": "revisão", "ship": "entrega",
-}
-RISK_PT = {"low": "baixo", "medium": "médio", "high": "alto"}
-
 
 class TaskError(Exception):
     """A change the state doesn't allow (unknown id, invalid value)."""
@@ -128,7 +122,7 @@ def render(state: dict) -> str:
     t = state["task"]
     lines = [
         MARKER,
-        f"**makeitso** · fase: **{PHASE_PT[state['phase']]}** · risco: {RISK_PT[t['risk']]}",
+        f"**makeitso** · fase: **{i18n.PHASE['pt-BR'][state['phase']]}** · risco: {i18n.RISK['pt-BR'][t['risk']]}",
         "",
     ]
     if "brief" in state:
