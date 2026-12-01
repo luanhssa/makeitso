@@ -36,7 +36,7 @@ Nothing blocks.
    in the files listed under `roles` in the config.
 9. Role skills `gd` (design document and backlog) and `mkt` (store page and launch), in the same format.
 10. Jira backlog: `APP-123` keys, state kept locally, configurable transitions done by the agent through the
-    Atlassian MCP, key in the PR title and issue link in the body.
+    Atlassian MCP, issue link in the PR body.
 
 ## Next
 

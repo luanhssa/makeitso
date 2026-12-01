@@ -67,8 +67,8 @@ the issue, move it between statuses and comment the pull request link.
 - The task state lives only in `.makeitso/` on that machine: there is no state comment on the issue, so
   another machine does not see the task.
 - `transitions` (optional) names the status for each event; the script prints what to do and the agent does it.
-- `makeitso ship` puts the key in the PR title (`feat: health bar (APP-123)`) and the issue link in the body,
-  so Jira's development panel links the PR. The code host is still GitHub.
+- `makeitso ship` puts the issue link in the PR body. The key goes in the branch, commits or PR title only if
+  the project's own rules ask for it. The code host is still GitHub.
 
 Optional `done` points to the project's definition of done, which the review and `qa` apply.
 

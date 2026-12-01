@@ -138,13 +138,6 @@ def default_body(state: dict) -> str:
     return "\n".join(lines)
 
 
-def titled(title: str, ref: str, url: Optional[str]) -> str:
-    """A Jira key goes in the PR title, so Jira links the PR to the issue."""
-    if not url or ref.lower() in title.lower():
-        return title
-    return f"{title} ({ref})"
-
-
 def compose(content: str, sect: str) -> str:
     """Agent content first, makeitso section last; an old section is replaced."""
     content = SECTION_RE.sub("", content).rstrip()
@@ -173,12 +166,12 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
     if pr is None:
         content = body if body is not None else default_body(state)
         sect = section(state, head_tree, gates, prs.repo, url)
-        pr = prs.create(titled(title or state["task"]["title"], ref, url), branch, base, compose(content, sect))
+        pr = prs.create(title or state["task"]["title"], branch, base, compose(content, sect))
         created = True
     else:
         content = body if body is not None else pr["body"]
         sect = section(state, head_tree, gates, prs.repo, url)
-        pr = prs.update(pr["number"], compose(content, sect), titled(title, ref, url) if title else None)
+        pr = prs.update(pr["number"], compose(content, sect), title)
         created = False
 
     gaps = phases.missing(state, "ship", head_tree)

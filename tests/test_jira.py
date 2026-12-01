@@ -110,28 +110,21 @@ class ShipTest(unittest.TestCase):
         self.store = Store(Path(tmp.name), jira(TRANSITIONS), cfg)
         self.store.start("APP-12", "low", "Barra de vida")
 
-    def test_key_in_title_and_link_in_body(self):
+    def test_title_untouched_and_link_in_body(self):
         prs = FakePRs()
         report = ship.ship(self.store, prs, FakeRepo(branch="feat/APP-12-barra"), "feat: barra de vida", "Corpo")
         pr = prs.prs[report["pr"]]
-        self.assertEqual(pr["title"], "feat: barra de vida (APP-12)")
+        self.assertEqual(pr["title"], "feat: barra de vida")
         self.assertIn(f"Tarefa: [APP-12](https://{SITE}/browse/APP-12)", pr["body"])
         self.assertNotIn("Closes", pr["body"])
         self.assertEqual(report["next"], "move APP-12 to 'In Review' with the Atlassian MCP; "
                                          "comment the PR link on APP-12 with the Atlassian MCP")
         self.assertEqual(self.store.load()["phase"], "ship")
 
-    def test_key_not_repeated(self):
-        prs = FakePRs()
-        report = ship.ship(self.store, prs, FakeRepo(), "APP-12 feat: barra", None)
-        self.assertEqual(prs.prs[report["pr"]]["title"], "APP-12 feat: barra")
-        report = ship.ship(self.store, prs, FakeRepo(), "feat: barra nova", None)
-        self.assertEqual(prs.prs[report["pr"]]["title"], "feat: barra nova (APP-12)")
-
-    def test_default_title_gets_key(self):
+    def test_default_title_is_issue_title(self):
         prs = FakePRs()
         report = ship.ship(self.store, prs, FakeRepo(), None, None)
-        self.assertEqual(prs.prs[report["pr"]]["title"], "Barra de vida (APP-12)")
+        self.assertEqual(prs.prs[report["pr"]]["title"], "Barra de vida")
 
 
 class CliTest(unittest.TestCase):
