@@ -70,6 +70,7 @@ edit makes it stale.
 makeitso next              # phase the evidence reaches, and what the next one lacks
 makeitso status            # short summary in Portuguese
 makeitso verify [filter]   # runs verify.command; only the unfiltered run is recorded
+                           # a green run already recorded for the same code is reused (--force runs again)
 makeitso task review approved|changes
 ```
 

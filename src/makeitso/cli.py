@@ -81,6 +81,7 @@ def _parser() -> argparse.ArgumentParser:
 
     vf = sub.add_parser("verify", help="run the project's verify command and record the result")
     vf.add_argument("filter", nargs="?", help="passed to the command; a filtered run is not recorded")
+    vf.add_argument("--force", action="store_true", help="run even when this code already has a green verify")
     vf.set_defaults(func=_verify)
 
     sh = sub.add_parser("ship", help="push, open or update the pull request, say what is missing")
@@ -240,6 +241,10 @@ def _verify(args) -> int:
     if not cfg:
         raise _UsageError("no verify command in the config")
     tree = None if args.filter else _tree(store)
+    last = state.get("verify")
+    if tree and not args.force and last and last["ok"] and last["sha"] == tree:
+        print(f"verify: pass already recorded for tree {tree[:7]} at {last['at']}; --force runs it again")
+        return OK
     log = store.task_dir() / "verify.log"
     res = verify.run(cfg["command"], args.filter, store.root, cfg.get("timeout_s", 900), log)
     if not res.ok:
