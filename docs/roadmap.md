@@ -32,10 +32,10 @@ Nothing blocks.
 7. Technical flow: skills and agents.
 8. Role skills `qa` (records bugs), `art` and `art-inspect` (record gates); what is specific to a project stays
    in the files listed under `roles` in the config.
+9. Role skills `gd` (design document and backlog) and `mkt` (store page and launch), in the same format.
 
 ## Next
 
-- Role skills `gd` and `mkt`, in the same format as `qa`, `art` and `art-inspect`.
 - Jira adapter: `APP-123` keys, configurable transitions, state comment, link in the PR title.
 - Measure on real tasks: token use against the previous flow, TOON against JSON, and whether reminders are enough
   without locks.
