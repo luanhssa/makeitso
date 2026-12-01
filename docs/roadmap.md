@@ -41,6 +41,4 @@ Nothing blocks.
 
 ## Open questions
 
-- The short `/makeitso`: Claude Code documents that a plugin skill also answers to its bare name when nothing
-  else uses it, but the skill list shows only `makeitso:makeitso`. Still to confirm by typing it.
 - The cost of the hooks' quick exit in every session of a machine that has the plugin installed.

@@ -23,6 +23,8 @@ Claude Code plugin (plugin + marketplace in one repo). The design and what comes
 python -m unittest discover -s tests -t .
 ```
 
+Before a new version: `docs/release.md`.
+
 ## Branches
 
 `<type>/<slug>`, type from conventional commits: `chore/esqueleto`, `feat/estado-toon`.
