@@ -38,12 +38,19 @@ def glob_regex(pattern: str) -> re.Pattern:
     return re.compile(out + r"\Z")
 
 
+def path_matcher(patterns: List[str]):
+    """True for a path that matches a pattern and no pattern starting with ! (game/** and !**/*.import)."""
+    include = [glob_regex(p) for p in patterns if not p.startswith("!")]
+    exclude = [glob_regex(p[1:]) for p in patterns if p.startswith("!")]
+    return lambda f: any(r.match(f) for r in include) and not any(r.match(f) for r in exclude)
+
+
 def pending_gates(cfg: dict, state: dict, changed: List[str], tree: str) -> List[dict]:
     """Gates whose paths this branch touches and that did not pass on this code."""
     out = []
     for gate in cfg.get("gates", []):
-        regs = [glob_regex(p) for p in gate["paths"]]
-        hits = [f for f in changed if any(r.match(f) for r in regs)]
+        match = path_matcher(gate["paths"])
+        hits = [f for f in changed if match(f)]
         if not hits:
             continue
         rec = next((g for g in state["gates"] if g["name"] == gate["name"]), None)
@@ -139,7 +146,8 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
         raise ShipError(f"on {branch}: ship runs from the task branch, not {base}")
     head_tree = repo.head_tree()
     gates = pending_gates(cfg, state, repo.changed_files(base), head_tree)
-    dirty = repo.dirty()
+    ignored = path_matcher(cfg.get("ignore_dirty", []))
+    dirty = [f for f in repo.dirty_files() if not ignored(f)]
 
     repo.push(branch)
     pr = prs.find(branch)

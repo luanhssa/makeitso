@@ -43,6 +43,8 @@ Each repo opts in with `.claude/makeitso.json`. Without it, the plugin does noth
 }
 ```
 
+Gate `paths` and `ignore_dirty` take globs (`**` for any folders); in `paths`, a leading `!` excludes. `ignore_dirty` lists tracked files that tools rewrite on every build, so `ship` does not warn about them.
+
 Full example: [examples/makeitso.json](examples/makeitso.json). Schema: [schema/config.schema.json](schema/config.schema.json).
 
 ```

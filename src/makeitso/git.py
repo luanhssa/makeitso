@@ -61,8 +61,17 @@ class Repo:
     def head_tree(self) -> str:
         return _git(self.root, "rev-parse", "HEAD^{tree}")
 
-    def dirty(self) -> bool:
-        return bool(_git(self.root, "status", "--porcelain", "--untracked-files=no"))
+    def dirty_files(self) -> list:
+        """Tracked files with uncommitted changes (a rename gives its new path)."""
+        # v2 lines start with their kind, so the stripped output keeps every field.
+        out = _git(self.root, "status", "--porcelain=v2", "--untracked-files=no")
+        fields = {"1": 8, "2": 9, "u": 10}  # fields before the path
+        files = []
+        for line in out.splitlines():
+            n = fields.get(line[:1])
+            if n is not None:
+                files.append(line.split(" ", n)[n].split("\t")[0])
+        return files
 
     def changed_files(self, base: str) -> list:
         """Files changed on this branch since it left base (origin/base when it exists)."""
