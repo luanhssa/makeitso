@@ -11,6 +11,9 @@ and the rules; hooks remind the agent at the right moments; skills are left for 
   with the phase order set by the task's risk.
 - `/makeitso:refine`, `/makeitso:check` and `/makeitso:feedback` refine an issue, adopt work already in
   progress and handle pull request comments.
+- Names: Claude Code lists plugin skills as `/makeitso:<skill>`. The bare `/makeitso` also works while no other
+  command or skill uses that name; if it does not, type `/makeitso:makeitso`. The other skills keep the prefix
+  because bare names such as `/plan`, `/review` and `/feedback` belong to Claude Code's own commands.
 - Judgment skills the flow loads on its own: `triage` (risk and size), `plan` (steps in the state) and
   `review` (findings and verdict for the current code).
 - Agents: `explorer` (Sonnet, read-only), `implementer` (Sonnet, one commit per step) and `reviewer`
