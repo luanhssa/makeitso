@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 # Fast gate in front of `makeitso hook <event>`: skips Python when there is nothing to do,
-# because hooks run on every turn and PreToolUse on every Bash call.
+# because hooks run on every turn and the tool hooks on every Bash call.
 set -u
 event="${1:-}"
 input="$(cat)"
 
+# The session's current folder comes in the payload; $PWD is where the session started, which may be
+# a parent folder above the repo. JSON escapes Windows backslashes, so \\ becomes /.
+dir=""
+if [[ "$input" =~ \"cwd\"[[:space:]]*:[[:space:]]*\"([^\"]*)\" ]]; then
+  dir="${BASH_REMATCH[1]//\\\\//}"
+fi
+[ -n "$dir" ] && [ -d "$dir" ] || dir="$PWD"
+
 # Only repos that opted in with .claude/makeitso.json (search up to the repo root).
-dir="$PWD"
 while [ ! -f "$dir/.claude/makeitso.json" ]; do
   if [ -e "$dir/.git" ] || [ -z "$dir" ] || [ "$dir" = "/" ]; then
     exit 0
@@ -14,10 +21,18 @@ while [ ! -f "$dir/.claude/makeitso.json" ]; do
   dir="${dir%/*}"
 done
 
-# PreToolUse only cares about `gh pr create`.
-if [ "$event" = "pre-tool-use" ] && ! [[ "$input" =~ pr[[:space:]]+create ]]; then
-  exit 0
-fi
+case "$event" in
+  pre-tool-use)
+    # Only `gh pr create` matters.
+    [[ "$input" =~ pr[[:space:]]+create ]] || exit 0
+    ;;
+  post-tool-use)
+    # Task context once per session, for sessions that started outside the repo.
+    if [[ "$input" =~ \"session_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9_-]+)\" ]]; then
+      [ -e "$dir/.makeitso/sessions/${BASH_REMATCH[1]}" ] && exit 0
+    fi
+    ;;
+esac
 
 printf '%s' "$input" | "$(dirname "${BASH_SOURCE[0]}")/makeitso" hook "$event"
 exit 0

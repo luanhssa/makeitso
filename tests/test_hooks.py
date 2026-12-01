@@ -65,6 +65,31 @@ class SessionStartTest(HookCase):
         self.assertIn("Next phase: plan; missing: brief.", out["additionalContext"])
 
 
+class PostToolUseTest(HookCase):
+    """Sessions that started above the repo get the context at their first Bash call inside it."""
+
+    def test_context_once_per_session(self):
+        self.start()
+        out = self.hook("post-tool-use", tool_name="Bash")["hookSpecificOutput"]
+        self.assertEqual(out["hookEventName"], "PostToolUse")
+        self.assertIn('task acme/game#12 "Barra de vida"', out["additionalContext"])
+        self.assertIsNone(self.hook("post-tool-use", tool_name="Bash"))
+        self.assertIsNotNone(self.hook("post-tool-use", session="s2", tool_name="Bash"))
+
+    def test_silent_after_session_start(self):
+        self.hook("session-start")
+        self.assertIsNone(self.hook("post-tool-use", tool_name="Bash"))
+
+    def test_marks_are_pruned(self):
+        for i in range(hooks.KEEP_MARKS + 3):
+            self.hook("post-tool-use", session=f"s{i}", tool_name="Bash")
+        self.assertEqual(len(list((self.root / ".makeitso" / "sessions").iterdir())), hooks.KEEP_MARKS)
+
+    def test_odd_session_id_is_not_a_path(self):
+        self.assertIsNotNone(self.hook("post-tool-use", session="../x", tool_name="Bash"))
+        self.assertFalse((self.root / ".makeitso" / "sessions").exists())
+
+
 class StopTest(HookCase):
     def setUp(self):
         super().setUp()
@@ -148,7 +173,8 @@ class HookCommandTest(unittest.TestCase):
 class PluginHooksFileTest(unittest.TestCase):
     def test_events_match_cli(self):
         data = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
-        names = {"SessionStart": "session-start", "Stop": "stop", "PreToolUse": "pre-tool-use"}
+        names = {"SessionStart": "session-start", "Stop": "stop", "PreToolUse": "pre-tool-use",
+                 "PostToolUse": "post-tool-use"}
         self.assertEqual(set(data["hooks"]), set(names))
         for event, groups in data["hooks"].items():
             cmd = groups[0]["hooks"][0]["command"]
@@ -172,8 +198,8 @@ class GateTest(unittest.TestCase):
         (self.root / ".git").mkdir()
         (self.root / "sub").mkdir()
 
-    def gate(self, event, payload, cwd):
-        env = dict(os.environ, MAKEITSO_PYTHON=sys.executable)
+    def gate(self, event, payload, cwd, python=None):
+        env = dict(os.environ, MAKEITSO_PYTHON=python or sys.executable)
         return subprocess.run([_bash(), str(ROOT / "bin" / "makeitso-hook"), event], input=json.dumps(payload),
                               capture_output=True, text=True, cwd=str(cwd), env=env)
 
@@ -190,6 +216,32 @@ class GateTest(unittest.TestCase):
         out = self.gate("session-start", {"cwd": str(self.root / "sub")}, self.root / "sub")
         self.assertEqual(out.returncode, 0)
         self.assertIn("no current task", json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"])
+
+    def test_cwd_from_payload(self):
+        # The session started above the repo; the payload says where it is now.
+        self.opt_in()
+        with tempfile.TemporaryDirectory() as above:
+            out = self.gate("session-start", {"cwd": str(self.root / "sub")}, above)
+        self.assertIn("no current task", json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"])
+
+    def test_missing_cwd_falls_back_to_pwd(self):
+        self.opt_in()
+        out = self.gate("session-start", {"cwd": str(self.root / "gone")}, self.root / "sub")
+        self.assertIn("no current task", out.stdout)
+
+    def test_post_tool_use_skips_python_once_marked(self):
+        self.opt_in()
+        payload = {"cwd": str(self.root), "session_id": "s1", "tool_name": "Bash"}
+        self.assertIn("PostToolUse", self.gate("post-tool-use", payload, self.root).stdout)
+        # A fake python that leaves a trace proves the gate did not start Python again.
+        trace = self.root / "trace"
+        fake = self.root / "fakepy"
+        script = ["#!/usr/bin/env bash", f"touch '{trace.as_posix()}'", "exit 1", ""]
+        fake.write_bytes("\n".join(script).encode("utf-8"))  # no CRLF on Windows
+        fake.chmod(0o755)
+        out = self.gate("post-tool-use", payload, self.root, python=fake.as_posix())
+        self.assertEqual((out.returncode, out.stdout), (0, ""))
+        self.assertFalse(trace.exists())
 
     def test_pre_tool_use_filter(self):
         self.opt_in()

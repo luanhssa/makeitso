@@ -13,8 +13,10 @@ from typing import Callable, List, Optional, Tuple
 from makeitso import config, git, phases
 from makeitso.store import Store
 
-EVENTS = ("session-start", "stop", "pre-tool-use")
+EVENTS = ("session-start", "stop", "pre-tool-use", "post-tool-use")
 KEEP_SESSIONS = 5
+KEEP_MARKS = 20
+SESSION_ID = re.compile(r"^[A-Za-z0-9_-]+$")
 GH_PR_CREATE = re.compile(r"(^|[;&|\s(])gh\s+pr\s+create\b")
 
 RULES = (
@@ -33,7 +35,12 @@ def run(event: str, payload: dict, tree_fn: Callable[[Path], Optional[str]] = gi
     root = config.repo_root(path)
     store = Store(root, backlog=None)  # cache only
     if event == "session-start":
-        return _session_start(store, tree_fn)
+        _mark_session(store, payload)
+        return _context("SessionStart", store, tree_fn)
+    if event == "post-tool-use":
+        if not _mark_session(store, payload):
+            return None
+        return _context("PostToolUse", store, tree_fn)
     if event == "stop":
         return _stop(store, payload, tree_fn)
     if event == "pre-tool-use":
@@ -41,7 +48,8 @@ def run(event: str, payload: dict, tree_fn: Callable[[Path], Optional[str]] = gi
     return None
 
 
-def _session_start(store: Store, tree_fn) -> dict:
+def _context(event_name: str, store: Store, tree_fn) -> dict:
+    """Task context for the agent: at session start, or at the first tool call inside the repo."""
     state = store.cached()
     if state is None:
         text = "makeitso: no current task in this repo. Start one with `makeitso task start <issue>`.\n" + RULES
@@ -55,7 +63,31 @@ def _session_start(store: Store, tree_fn) -> dict:
         lines += [f"Warning: {w}." for w in info["warnings"]]
         lines.append(RULES)
         text = "\n".join(lines)
-    return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}
+    return {"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}}
+
+
+def _mark_session(store: Store, payload: dict) -> bool:
+    """Remember that this session got the task context. False when it already had it.
+
+    The bash gate checks the same file, so later tool calls skip Python.
+    """
+    session = str(payload.get("session_id") or "")
+    if not SESSION_ID.match(session):
+        return True
+    folder = store.dir / "sessions"
+    mark = folder / session
+    if mark.exists():
+        return False
+    try:
+        store.ensure_dir()
+        folder.mkdir(exist_ok=True)
+        mark.write_text("", encoding="utf-8")
+        marks = sorted(folder.iterdir(), key=lambda f: f.stat().st_mtime)
+        for old in marks[:-KEEP_MARKS]:
+            old.unlink()
+    except OSError:
+        pass
+    return True
 
 
 def stop_reminders(state: dict, tree: Optional[str]) -> List[Tuple[str, str]]:
