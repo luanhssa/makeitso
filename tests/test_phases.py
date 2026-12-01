@@ -61,6 +61,17 @@ class ReachedTest(unittest.TestCase):
         s = phases.record_verify(planned(), TREE, True)  # green verify, but steps open
         self.assertEqual(phases.reached(s, TREE), "implement")
 
+    def test_skip_waives_planning_only(self):
+        s, gaps = phases.enter(state(), "review", TREE)  # adopted mid-way, no brief or plan
+        self.assertEqual(gaps, [("verify", [])])
+        self.assertEqual(phases.reached(s, TREE), "verify")
+        s = phases.record_verify(s, TREE, True)
+        s = phases.record_review(s, TREE, "approved")
+        self.assertEqual(phases.reached(s, TREE), "ship")
+        s = task.add_finding(s, "x", "minor", None)  # code conditions still count
+        self.assertEqual(phases.reached(s, TREE), "review")
+        self.assertEqual(phases.reached(state(), TREE), "brief")  # no skip, no waiver
+
     def test_next_info(self):
         info = phases.next_info(task.mark_step(planned(), 1, True), TREE)
         self.assertEqual(info, {"ref": "acme/game#12", "phase": "intake", "reached": "implement",
