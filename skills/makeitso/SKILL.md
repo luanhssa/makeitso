@@ -40,7 +40,7 @@ The phases are free: `makeitso next` says which phase the evidence reaches and w
 with `makeitso task phase <phase>`; moving forward without the conditions records a skip, so do it only on
 purpose.
 
-1. **Start.** `makeitso issue show <ref>` (issue, parent, children, related). A question that asks for no code
+1. **Start.** `makeitso issue show <ref> --body` (issue with body, parent, children, related). A question that asks for no code
    change: answer it with files cited and stop. Otherwise create or reuse the branch `<type>/<id>-<slug>` from
    the updated base (keep the current branch if it is already a work branch), then
    `makeitso task start <ref> --risk <risk>` with the risk from `makeitso:triage`. Say the risk and why in one

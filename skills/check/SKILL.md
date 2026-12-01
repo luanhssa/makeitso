@@ -19,7 +19,7 @@ Until step 5 nothing changes: no code, commit, branch, issue, PR or task state. 
 - Already in the flow: `makeitso next` shows a current task for this same issue. Say its phase and the way forward
   (`/makeitso`, or `/makeitso:feedback` when the PR has comments) and stop.
 - State: `git log --oneline $(git merge-base origin/<base> HEAD)..HEAD`, `git status --short`,
-  `git diff --stat $(git merge-base origin/<base> HEAD)`, and `makeitso issue show <ref>` when there is an issue
+  `git diff --stat $(git merge-base origin/<base> HEAD)`, and `makeitso issue show <ref> --body` when there is an issue
   (from the argument, the branch name or the PR's closing line).
 - `makeitso verify` is not recorded without a task; run the project's check command directly and keep only the
   summary and failures.
