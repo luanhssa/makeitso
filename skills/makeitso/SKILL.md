@@ -61,8 +61,8 @@ purpose.
 7. **Ship.** Write the PR body to a temporary file in Portuguese: **Problema**, **O que mudou** (up to 5
    lines), **Como validar** (3 to 6 lines), or the repo's PR template if it has one. Then
    `makeitso ship --title "<type>: <summary in Portuguese>" --body-file <file>`; it pushes, adds its section and
-   the closing line, and lists what is missing. A missing gate: run the role file from `roles` in the config
-   and record it with `makeitso task gate <name> pass|fail --note "..."`, or ask the user.
+   the closing line, and lists what is missing. A missing gate: run the role skill its `role` names
+   (`/makeitso:art-inspect`, `/makeitso:qa`), which records it, or ask the user.
 8. **Report** to the user in up to 8 lines: PR link, verify result, findings accepted and refused, how to
    validate. `makeitso status` gives the summary lines.
 

@@ -113,10 +113,12 @@ class TaskCommandsTest(unittest.TestCase):
         self.assertEqual(self.cli("task", "step", "done", "1")[1], "step 1 done\n")
         self.assertEqual(self.cli("task", "finding", "add", "null", "--severity", "minor")[1], "finding 1 added\n")
         self.assertEqual(self.cli("task", "bug", "add", "some")[1], "bug 1 added\n")
+        self.assertEqual(self.cli("task", "bug", "add", "crash", "--severity", "blocker")[1], "bug 2 added\n")
         code, out, _ = self.cli("show", "--format", "json")
         state = json.loads(out)
         self.assertEqual(state["steps"], [{"id": 1, "title": "Sinal", "done": True, "files": ["a.gd", "b.gd"]}])
-        self.assertEqual(len(state["findings"]) + len(state["bugs"]), 2)
+        self.assertEqual(state["bugs"][1], {"id": 2, "text": "crash", "status": "open", "severity": "blocker"})
+        self.assertEqual(len(state["findings"]) + len(state["bugs"]), 3)
 
     def test_errors_have_codes(self):
         self.assertEqual(self.cli("show")[0], 1)  # no current task

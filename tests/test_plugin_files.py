@@ -58,7 +58,8 @@ def documents():
 class FrontmatterTest(unittest.TestCase):
     def test_expected_files(self):
         self.assertEqual({p.parent.name for p in SKILLS},
-                         {"makeitso", "refine", "check", "feedback", "plan", "review", "triage"})
+                         {"makeitso", "refine", "check", "feedback", "plan", "review", "triage",
+                          "qa", "art", "art-inspect"})
         self.assertEqual({p.stem for p in AGENTS}, {"explorer", "implementer", "reviewer"})
 
     def test_skills(self):
