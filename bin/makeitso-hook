@@ -18,7 +18,10 @@ while [ ! -f "$dir/.claude/makeitso.json" ]; do
   if [ -e "$dir/.git" ] || [ -z "$dir" ] || [ "$dir" = "/" ]; then
     exit 0
   fi
-  dir="${dir%/*}"
+  parent="${dir%/*}"
+  # A drive root like C: has no slash left to strip, so the parent stays the same.
+  [ "$parent" = "$dir" ] && exit 0
+  dir="$parent"
 done
 
 case "$event" in

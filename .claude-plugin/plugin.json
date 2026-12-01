@@ -1,6 +1,6 @@
 {
   "name": "makeitso",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Runs a task from issue to merged pull request: phases from evidence, a plan, verification and review, with reminders instead of locks.",
   "author": { "name": "Luan Almeida" },
   "homepage": "https://github.com/luanhssa/makeitso",

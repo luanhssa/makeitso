@@ -224,6 +224,14 @@ class GateTest(unittest.TestCase):
             out = self.gate("session-start", {"cwd": str(self.root / "sub")}, above)
         self.assertIn("no current task", json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"])
 
+    def test_outside_any_repo_ends(self):
+        # No .git up to the filesystem or drive root (C: on Windows) must not loop forever.
+        with tempfile.TemporaryDirectory() as outside:
+            out = subprocess.run([_bash(), str(ROOT / "bin" / "makeitso-hook"), "session-start"],
+                                 input=json.dumps({"cwd": outside}), capture_output=True, text=True,
+                                 cwd=outside, timeout=20)
+        self.assertEqual((out.returncode, out.stdout), (0, ""))
+
     def test_missing_cwd_falls_back_to_pwd(self):
         self.opt_in()
         out = self.gate("session-start", {"cwd": str(self.root / "gone")}, self.root / "sub")
