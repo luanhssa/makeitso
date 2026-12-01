@@ -21,7 +21,8 @@ When in doubt between two levels, pick the higher one.
 
 ## Task size (sets who edits)
 
-- **trivial**: 1 file, up to 3 edits, no new test. You edit it yourself.
+- **trivial**: up to 2 files where one is the test of the other, up to ~30 changed lines, no new file outside
+  tests. You edit it yourself.
 - **small** or **large**: `makeitso:implementer`, with steps in the state. Size counts only what is left to do.
 
 ## PR comment or review thread

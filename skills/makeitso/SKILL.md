@@ -20,7 +20,7 @@ Portuguese; keep agent prompts in short English.
 - Deterministic work never goes through a model: `makeitso verify`, `makeitso next`, `makeitso ship`.
 - Agent prompts are minimal: paths, step ids and the request. Nothing from the conversation.
 - Search and reading of large material go to `makeitso:explorer`; edits go to `makeitso:implementer`, except
-  trivial ones (1 file, up to 3 edits, no new test), which you make yourself.
+  trivial ones (see `makeitso:triage`: one file plus its test, up to ~30 changed lines), which you make yourself.
 - Never use `Explore` or `general-purpose` in this flow.
 - The project's own rules (CLAUDE.md, AGENTS.md, files listed in `.claude/makeitso.json` under `roles`) win over
   this skill where they are stricter.
