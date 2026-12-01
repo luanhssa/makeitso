@@ -48,7 +48,7 @@ class StartTest(StoreCase):
         self.store().start("#12", "low")
         state, _ = self.store(Path(tempfile.mkdtemp())).start("#12", "high")
         self.assertEqual(state["task"]["risk"], "high")
-        self.assertIn("risco: alto", self.state_comments()[0]["body"])
+        self.assertIn("risk: high", self.state_comments()[0]["body"])
 
     def test_skips_other_comments(self):
         for i in range(150):
