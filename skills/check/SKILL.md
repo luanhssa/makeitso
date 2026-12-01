@@ -53,6 +53,6 @@ Extra, what is still undefined, the check result and one entry point:
 Ask whether to bring the task into the flow. On a yes: `makeitso task start <ref> --risk <risk>`, the brief with
 `makeitso task brief ...` for medium and high risk, the steps that are missing with `makeitso task step add`, and
 the entry phase with `makeitso task phase <phase>` (the skip it records is expected here). Do not rename the
-branch or touch commits. Then say the next command: `/makeitso`.
+branch or touch commits. Then say the next command: `/makeitso` (skill `makeitso:makeitso` when you run it yourself).
 
 Without a yes, record nothing.
