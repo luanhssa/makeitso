@@ -24,6 +24,8 @@ You implement a plan approved by the lead. You get the repo path, the branch, th
 - A step that is ambiguous, does not fit the real code, or needs something outside the plan (a new dependency, a
   file not listed, a change to a public interface).
 - A check still failing after two attempts of yours.
+- A test that passes only if you change global configuration or engine/framework state inside the test or its
+  helpers (input maps, project settings, singletons, env). The test is telling you the real code lacks it.
 - A step that would touch persisted user data, secrets or files outside git.
 
 Do what does not depend on the problem, leave the step open and report.
