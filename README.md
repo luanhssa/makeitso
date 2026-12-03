@@ -103,6 +103,26 @@ warning and records the skip in the state; going back is always silent. The reco
 brief or steps: plan; a finished step: implement; every step done: verify; green verify on this code: review;
 approved review on this code: ship), only forward and never past a missing condition.
 
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> intake: task start
+    intake --> brief
+    brief --> plan: brief recorded
+    plan --> implement: plan has steps
+    implement --> verify: every step done
+    verify --> implement: verify fails
+    verify --> review: verify green on current code
+    review --> implement: changes requested
+    review --> ship: approved on current code, no open findings
+    ship --> [*]: makeitso ship opens the PR
+    note right of plan
+        Low risk: brief and plan are optional.
+        Any edit to the code makes verify and review stale.
+        task phase can jump anywhere; a jump forward records a skip.
+    end note
+```
+
 | Phase | Entry condition |
 |---|---|
 | plan | a brief (not needed for low risk) |
