@@ -103,6 +103,16 @@ warning and records the skip in the state; going back is always silent. The reco
 brief or steps: plan; a finished step: implement; every step done: verify; green verify on this code: review;
 approved review on this code: ship), only forward and never past a missing condition.
 
+```
+intake ─► brief ─► plan ─► implement ─► verify ─► review ─► ship ─► PR
+                              ▲            │         │
+                              ├── fails ───┘         │
+                              └──── changes ─────────┘
+```
+
+Low risk skips the brief and plan conditions. Any edit to the code makes verify and review stale, and
+`task phase` can jump anywhere, recording a skip when it jumps forward.
+
 | Phase | Entry condition |
 |---|---|
 | plan | a brief (not needed for low risk) |
