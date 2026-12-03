@@ -105,23 +105,20 @@ approved review on this code: ship), only forward and never past a missing condi
 
 ```mermaid
 stateDiagram-v2
-    direction LR
-    [*] --> intake: task start
+    [*] --> intake
     intake --> brief
-    brief --> plan: brief recorded
-    plan --> implement: plan has steps
-    implement --> verify: every step done
-    verify --> implement: verify fails
-    verify --> review: verify green on current code
-    review --> implement: changes requested
-    review --> ship: approved on current code, no open findings
-    ship --> [*]: makeitso ship opens the PR
-    note right of plan
-        Low risk: brief and plan are optional.
-        Any edit to the code makes verify and review stale.
-        task phase can jump anywhere; a jump forward records a skip.
-    end note
+    brief --> plan: brief
+    plan --> implement: steps
+    implement --> verify: all steps done
+    verify --> review: green
+    verify --> implement: fails
+    review --> ship: approved
+    review --> implement: changes
+    ship --> [*]: PR
 ```
+
+Low risk skips the brief and plan conditions. Any edit to the code makes verify and review stale, and
+`task phase` can jump anywhere, recording a skip when it jumps forward.
 
 | Phase | Entry condition |
 |---|---|
