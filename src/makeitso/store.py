@@ -7,8 +7,10 @@ of a repo sees it (MAKEITSO_HOME, default ~/.claude/makeitso):
   seen, the state, and whether a local change still has to reach the issue
   (github/<owner>/<repo>/<n>, jira/<site>/<KEY>). For a backlog that keeps no
   state (Jira) this file is the state;
-- checkouts.json: the task each checkout started last, and the tasks each repo
-  knows, so a worktree finds its task by the key in its branch name.
+- checkouts/<hash of its path>.json: the task the checkout started last;
+- repos/<hash of its git folder>/<ref>.json: a task the repo knows, so a worktree
+  finds its task by the key in its branch name.
+One small file for each, because sessions of every repo write here at the same time.
 
 A .makeitso/ folder left by older versions at the checkout root is moved here
 the first time the checkout is used.
@@ -78,25 +80,33 @@ class Store:
 
     def current(self) -> str:
         """The task of this checkout: the one whose key is in the branch name, else the last one started here."""
-        index = self._read_index()
         key = branch_key(configmod.branch(self.root))
         if key:
-            known = index["repos"].get(self._repo_id(), [])
-            matches = [r for r in known if _ref_key(r).upper() == key.upper()]
+            known = [k for k in map(_read_json, self._repo_dir().glob("*.json")) if k.get("ref")]
+            matches = [k for k in known if _ref_key(k["ref"]).upper() == key.upper()]
             if matches:
-                return matches[-1]
-        ref = index["checkouts"].get(_path_id(self.root), "")
+                return max(matches, key=lambda k: k.get("at", 0))["ref"]
+        ref = _read_json(self._checkout_path()).get("ref")
         if not ref:
             raise NoTaskError("no current task: run makeitso task start <issue>")
         return ref
 
     def _set_current(self, ref: str) -> None:
-        index = self._read_index()
-        index["checkouts"][_path_id(self.root)] = ref
-        known = [r for r in index["repos"].get(self._repo_id(), []) if r != ref]
-        index["repos"][self._repo_id()] = known + [ref]
-        self.ensure_dir()
-        _write(self.dir / "checkouts.json", json.dumps(index, ensure_ascii=False, indent=1))
+        self._remember(ref)
+        _write(self._checkout_path(), json.dumps({"path": _path_id(self.root), "ref": ref}, ensure_ascii=False))
+
+    def _remember(self, ref: str) -> None:
+        """Add ref to the tasks this repo knows, as the latest one."""
+        _write(self._known_path(ref), json.dumps({"ref": ref, "at": time.time_ns()}, ensure_ascii=False))
+
+    def _checkout_path(self) -> Path:
+        return self.dir / "checkouts" / f"{_short_hash(_path_id(self.root))}.json"
+
+    def _repo_dir(self) -> Path:
+        return self.dir / "repos" / _short_hash(self._repo_id())
+
+    def _known_path(self, ref: str) -> Path:
+        return self._repo_dir() / f"{_key(ref)}.json"
 
     def clear(self) -> str:
         """Detach this checkout from its current task, for one already delivered. Returns its ref.
@@ -110,22 +120,11 @@ class Store:
                 raise task.TaskError(f"{ref} has a local change not sent to the issue: try again online, "
                                      "or discard it with makeitso task drop-local")
         self._ref = None
-        index = self._read_index()
-        index["checkouts"].pop(_path_id(self.root), None)
+        _remove(self._checkout_path())
         key = branch_key(configmod.branch(self.root))
         if key and _ref_key(ref).upper() == key.upper():  # found by the branch name: it would be found again
-            index["repos"][self._repo_id()] = [r for r in index["repos"].get(self._repo_id(), []) if r != ref]
-        _write(self.dir / "checkouts.json", json.dumps(index, ensure_ascii=False, indent=1))
+            _remove(self._known_path(ref))
         return ref
-
-    def _read_index(self) -> dict:
-        try:
-            data = json.loads((self.dir / "checkouts.json").read_text(encoding="utf-8"))
-        except (FileNotFoundError, json.JSONDecodeError):
-            data = {}
-        if not isinstance(data, dict):
-            data = {}
-        return {"checkouts": dict(data.get("checkouts") or {}), "repos": dict(data.get("repos") or {})}
 
     def _repo_id(self) -> str:
         """Same for every worktree of a repo: its shared git folder."""
@@ -283,10 +282,7 @@ class Store:
         return ["jira", _key(site), _key(ref)]
 
     def _read_cache(self, ref: str) -> dict:
-        try:
-            return json.loads(self._cache_path(ref).read_text(encoding="utf-8"))
-        except (FileNotFoundError, json.JSONDecodeError):
-            return {}
+        return _read_json(self._cache_path(ref))
 
     def _save_cache(self, ref, comment_id, body, state, pending, seen=None) -> None:
         self.ensure_dir()
@@ -335,15 +331,6 @@ class Store:
         except OSError as exc:
             _warn(f"could not move {legacy} to {self.dir} ({exc})")
 
-    def _remember(self, ref: str) -> None:
-        """Add ref to the tasks this repo knows, without making it current."""
-        index = self._read_index()
-        known = index["repos"].get(self._repo_id(), [])
-        if ref not in known:
-            index["repos"][self._repo_id()] = [ref] + known
-            self.ensure_dir()
-            _write(self.dir / "checkouts.json", json.dumps(index, ensure_ascii=False, indent=1))
-
 
 def _ref_key(ref: str) -> str:
     """owner/repo#12 -> 12; APN-526 -> APN-526."""
@@ -357,6 +344,10 @@ def _path_id(path: Path) -> str:
 
 def _key(ref: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "-", ref).strip("-")
+
+
+def _short_hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
 def _hash(body: Optional[str]) -> Optional[str]:
@@ -385,12 +376,31 @@ def _write(path: Path, text: str) -> None:
         raise
 
 
+def _read_json(path: Path) -> dict:
+    """The object in a local file; empty when the file is missing or broken."""
+    try:
+        data = json.loads(_patiently(lambda: path.read_text(encoding="utf-8")))
+    except (FileNotFoundError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def _replace(src: str, dest: Path) -> None:
-    """os.replace, trying again for a moment: Windows refuses while another process has dest open."""
+    _patiently(lambda: os.replace(src, dest))
+
+
+def _remove(path: Path) -> None:
+    try:
+        _patiently(lambda: os.unlink(path))
+    except FileNotFoundError:
+        pass
+
+
+def _patiently(fn):
+    """Run fn, trying again for a moment: Windows refuses a file another process is reading or replacing."""
     for wait in (0.01, 0.02, 0.05, 0.1, 0.2, None):
         try:
-            os.replace(src, dest)
-            return
+            return fn()
         except PermissionError:
             if os.name != "nt" or wait is None:
                 raise
