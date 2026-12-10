@@ -18,6 +18,14 @@ class ValidateTest(unittest.TestCase):
         self.assertEqual(validate("c", {"enum": ["a", "b"]}), ["$: must be one of a, b"])
         self.assertEqual(validate(2, {"const": 1}), ["$: must be 1"])
 
+    def test_booleans_are_not_numbers(self):
+        self.assertEqual(validate(True, {"const": 1}), ["$: must be 1"])
+        self.assertEqual(validate(1, {"const": True}), ["$: must be True"])
+        self.assertEqual(validate(True, {"enum": [0, 1]}), ["$: must be one of 0, 1"])
+        self.assertEqual(validate(False, {"enum": [0, 1]}), ["$: must be one of 0, 1"])
+        self.assertEqual(validate(True, {"enum": [1, True]}), [])
+        self.assertEqual(validate(1.0, {"const": 1}), [])
+
     def test_object(self):
         schema = {
             "type": "object",
