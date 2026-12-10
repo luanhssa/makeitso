@@ -125,6 +125,14 @@ class PhaseCommandsTest(GitRepoCase):
         state = json.loads(self.cli("show")[1])
         self.assertEqual(len(state["skips"]), 1)
 
+    def test_command_that_cannot_be_split(self):
+        for command, why in (("  ", "verify.command is empty"), ('make "x', "No closing quotation")):
+            with self.subTest(command):
+                self.cfg["verify"]["command"] = command
+                code, out, _ = self.cli("verify")
+                self.assertEqual(code, 1)
+                self.assertIn(why, out)
+
     def test_no_verify_command(self):
         del self.cfg["verify"]
         code, _, err = self.cli("verify")

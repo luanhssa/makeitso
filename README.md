@@ -77,6 +77,8 @@ the issue, move it between statuses and comment the pull request link.
 - `makeitso ship` puts the issue link in the PR body. The key goes in the branch, commits or PR title only if
   the project's own rules ask for it. The code host is still GitHub.
 
+`verify.command` runs without a shell: no `&&`, `|` or redirection. Put several commands in a script.
+
 Optional `done` points to the project's definition of done, which the review and `qa` apply.
 
 Optional `roles` points each role skill to a project file with what is specific to it (how to run the product,
