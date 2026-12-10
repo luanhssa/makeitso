@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import functools
 import json
 import re
 import time
@@ -36,8 +37,14 @@ def new(ref: str, title: str, risk: str) -> dict:
     return state
 
 
+@functools.lru_cache(maxsize=None)
+def load_schema() -> dict:
+    """The state schema, read once. Callers must not change it."""
+    return json.loads(SCHEMA_FILE.read_text(encoding="utf-8"))
+
+
 def check(state: dict) -> None:
-    errors = validate(state, json.loads(SCHEMA_FILE.read_text(encoding="utf-8")))
+    errors = validate(state, load_schema())
     if errors:
         raise TaskError("invalid state: " + "; ".join(errors))
 
