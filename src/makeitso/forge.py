@@ -11,11 +11,11 @@ FEEDBACK_QUERY = """
 query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      comments(last: 50) { nodes { author { login __typename } body url } }
-      reviews(last: 30) { nodes { author { login __typename } state body url } }
-      reviewThreads(first: 100) { nodes { isResolved isOutdated path line
-        comments(first: 20) { nodes { author { login __typename } body url } } } }
-      commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
+      comments(last: 50) { pageInfo { hasPreviousPage } nodes { author { login __typename } body url } }
+      reviews(last: 30) { pageInfo { hasPreviousPage } nodes { author { login __typename } state body url } }
+      reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { isResolved isOutdated path line
+        comments(first: 20) { pageInfo { hasNextPage } nodes { author { login __typename } body url } } } }
+      commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { pageInfo { hasNextPage } nodes {
         __typename
         ... on CheckRun { name conclusion detailsUrl }
         ... on StatusContext { context state targetUrl }
@@ -83,6 +83,8 @@ class GitHubPRs:
         pr = dig(data, "data", "repository", "pullRequest")
         if pr is None:
             raise BacklogError(f"pull request #{number} not found in {self.repo}")
+        missing = [label for label, key in (("comments", "comments"), ("reviews", "reviews"), ("threads", "reviewThreads"))
+                   if _cut(pr, key)]
         comments = [{"author": c["author"]["login"], "body": _body(c), "url": c["url"]}
                     for c in nodes(pr, "comments") if _human(c)]
         reviews = [{"author": r["author"]["login"], "state": r["state"].lower(), "body": _body(r),
@@ -93,23 +95,37 @@ class GitHubPRs:
             notes = [c for c in nodes(t, "comments") if _human(c)]
             if t["isResolved"] or not notes:
                 continue
+            if _cut(t, "comments"):
+                missing.append(f"comments of {t['path']}:{t['line']}")
             threads.append({"path": t["path"], "line": t["line"], "outdated": t["isOutdated"],
                             "comments": [{"author": c["author"]["login"], "body": _body(c)} for c in notes],
                             "url": notes[0]["url"]})
         checks = []
         for node in nodes(pr, "commits"):
+            if _cut(node, "commit", "statusCheckRollup", "contexts"):
+                missing.append("checks")
             for c in nodes(node, "commit", "statusCheckRollup", "contexts"):
                 if c["__typename"] == "CheckRun" and c.get("conclusion") in FAILED:
                     checks.append({"name": c["name"], "url": c.get("detailsUrl") or ""})
                 elif c["__typename"] == "StatusContext" and c.get("state") in FAILED:
                     checks.append({"name": c["context"], "url": c.get("targetUrl") or ""})
-        return {"pr": number, "failed_checks": checks, "threads": threads, "reviews": reviews,
-                "comments": comments}
+        out = {"pr": number, "failed_checks": checks, "threads": threads, "reviews": reviews,
+               "comments": comments}
+        if missing:
+            out["warning"] = (f"too long to read whole, missing some: {', '.join(missing)}; "
+                              "open the pull request for the rest")
+        return out
 
 
 def _pr(raw: dict) -> dict:
     return {"number": raw["number"], "url": raw["html_url"], "body": raw.get("body") or "",
             "title": raw.get("title", "")}
+
+
+def _cut(data: dict, *keys: str) -> bool:
+    """Whether a list has more than the page that was read."""
+    info = dig(data, *keys, "pageInfo") or {}
+    return bool(info.get("hasNextPage") or info.get("hasPreviousPage"))
 
 
 def _body(node: dict) -> str:
@@ -120,13 +136,3 @@ def _human(node: dict) -> bool:
     author = node.get("author") or {}
     login = author.get("login") or ""
     return bool(login) and author.get("__typename") != "Bot" and not login.endswith("[bot]")
-
-
-def summary(fb: dict) -> List[str]:
-    """Counts for one line of ship output."""
-    parts = []
-    for key, label in (("failed_checks", "failed checks"), ("threads", "open threads"),
-                       ("reviews", "reviews"), ("comments", "comments")):
-        if fb[key]:
-            parts.append(f"{len(fb[key])} {label}")
-    return parts

@@ -291,7 +291,25 @@ class FeedbackTest(unittest.TestCase):
         self.assertEqual(fb["threads"], [{"path": "b.gd", "line": 9, "outdated": False,
                                           "comments": [{"author": "alice", "body": "nome ruim"}], "url": "t2"}])
         self.assertEqual([c["name"] for c in fb["failed_checks"]], ["test", "ci/x"])
-        self.assertEqual(forge.summary(fb), ["2 failed checks", "1 open threads", "1 reviews", "1 comments"])
+        self.assertNotIn("warning", fb)
+
+    def test_long_pr_warns(self):
+        def api(*_):
+            data = self.api("POST", "graphql", None)
+            pr = data["data"]["repository"]["pullRequest"]
+            pr["comments"]["pageInfo"] = {"hasPreviousPage": True}
+            pr["reviews"]["pageInfo"] = {"hasPreviousPage": False}
+            pr["reviewThreads"]["pageInfo"] = {"hasNextPage": True}
+            pr["reviewThreads"]["nodes"][1]["comments"]["pageInfo"] = {"hasNextPage": True}
+            return data
+
+        self.assertEqual(forge.GitHubPRs(REPO, api=api).feedback(7)["warning"],
+                         "too long to read whole, missing some: comments, threads, comments of b.gd:9; "
+                         "open the pull request for the rest")
+
+    def test_query_asks_for_the_page_info_of_each_list(self):
+        lists = forge.FEEDBACK_QUERY.count("nodes {")
+        self.assertEqual(forge.FEEDBACK_QUERY.count("pageInfo {"), lists - 1)  # commits(last: 1) wants only one
 
 
     def test_null_fields(self):

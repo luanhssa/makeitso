@@ -17,7 +17,11 @@ EVENTS = ("session-start", "stop", "pre-tool-use", "post-tool-use")
 KEEP_SESSIONS = 5
 KEEP_MARKS = 20
 SESSION_ID = re.compile(r"^[A-Za-z0-9_-]+$")
-GH_PR_CREATE = re.compile(r"(^|[;&|\s(])gh\s+pr\s+create\b")
+# gh pr create where a command starts, after words that only introduce one (then, sudo, VAR=x).
+GH_PR_CREATE = re.compile(
+    r"(?:^|[;&|({`])\s*(?:(?:if|then|else|do|time|command|exec|sudo|env|!|[A-Za-z_]\w*=\S*)\s+)*gh\s+pr\s+create\b", re.M)
+HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1(.*?)\n.*?^[ \t]*\2[ \t]*$", re.S | re.M)
+QUOTED = re.compile(r"""'[^']*'|"(?:\\.|[^"\\])*\"""", re.S)
 
 RULES = (
     "Rules: record progress with `makeitso task ...` (steps, findings, bugs, phase); "
@@ -154,11 +158,20 @@ def _stop(store: Store, payload: dict, tree_fn, base_fn) -> Optional[dict]:
     return {"decision": "block", "reason": reason}
 
 
+def opens_pr(command: str) -> bool:
+    """Whether a shell command runs gh pr create, rather than only citing it in a text (echo, commit message)."""
+    command = command.replace("\\\r\n", " ").replace("\\\n", " ")
+    command = HEREDOC.sub(r"\3", command)
+    # A double-quoted text can still run something: url="$(gh pr create)".
+    command = QUOTED.sub(lambda m: m.group(0) if m.group(0)[0] == '"' and "$(" in m.group(0) else '""', command)
+    return bool(GH_PR_CREATE.search(command))
+
+
 def _pre_tool_use(store: Store, payload: dict) -> Optional[dict]:
     if payload.get("tool_name") != "Bash":
         return None
     command = str((payload.get("tool_input") or {}).get("command", ""))
-    if not GH_PR_CREATE.search(command) or store.cached() is None:
+    if not opens_pr(command) or store.cached() is None:
         return None
     if not _unwarned(store, payload, [("gh-pr-create", "")]):
         return None

@@ -1,6 +1,7 @@
 """Project config: find, load and check .claude/makeitso.json."""
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -101,7 +102,9 @@ def branch(root: Path) -> Optional[str]:
     return head[len(prefix):] if head.startswith(prefix) else None
 
 
+@functools.lru_cache(maxsize=None)
 def load_schema() -> dict:
+    """The config schema, read once. Callers must not change it."""
     return json.loads(SCHEMA_FILE.read_text(encoding="utf-8"))
 
 

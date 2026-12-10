@@ -198,6 +198,21 @@ class PreToolUseTest(HookCase):
                 self.assertIsNone(self.bash(cmd))
         self.assertIsNone(self.hook("pre-tool-use", tool_name="Edit", tool_input={}))
 
+    def test_what_counts_as_opening_a_pr(self):
+        for cmd in ("gh pr create", "git push && gh pr create --fill", "git push; gh  pr  create", "cd x\ngh pr create",
+                    "url=$(gh pr create --fill)", 'url="$(gh pr create --title "x")"', "GH_TOKEN=x gh pr create",
+                    "gh pr \\\n  create", "if true; then gh pr create; fi", "(gh pr create)",
+                    "cat > b.md <<'EOF'\ntext\nEOF\ngh pr create --body-file b.md",
+                    "cat <<EOF | gh pr create -F -\ntext\nEOF"):
+            with self.subTest(cmd):
+                self.assertTrue(hooks.opens_pr(cmd))
+        for cmd in ("echo gh pr create", 'echo "gh pr create"', "git commit -m 'docs: gh pr create'",
+                    'git commit -m "say when\ngh pr create runs"', "grep -rn 'gh pr create' .", "# gh pr create",
+                    "git commit -F - <<'EOF'\nfix\n\ngh pr create is turned back\nEOF",
+                    'git commit -m "$(cat <<\'EOF\'\ngh pr create\nEOF\n)"', "gh pr created", "gh pr view"):
+            with self.subTest(cmd):
+                self.assertFalse(hooks.opens_pr(cmd))
+
     def test_no_task_no_reminder(self):
         self.assertIsNone(self.bash("gh pr create"))
 

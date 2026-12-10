@@ -12,7 +12,7 @@ Portuguese; answer reviewers in the PR's language.
 ## 1. Gather by command
 
 `makeitso pr feedback [n]` lists human comments, open threads and failed checks, already without bots and
-resolved threads. `makeitso show` gives the brief and steps when the task is in the flow; when it is not,
+resolved threads. A `warning` in it: the PR is too long to read whole, so open what it names with `gh`. `makeitso show` gives the brief and steps when the task is in the flow; when it is not,
 consider `/makeitso:check` first.
 
 ## 2. Classify

@@ -31,8 +31,13 @@ class StoreCase(unittest.TestCase):
     def store(self, root=None, home=None):
         return Store(root or self.root, self.gh.adapter(), home_dir=home)
 
+    def folder(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return Path(tmp.name)
+
     def other_machine(self):
-        return self.store(Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp()))
+        return self.store(self.folder(), self.folder())
 
     @staticmethod
     def warnings():
@@ -54,7 +59,7 @@ class StartTest(StoreCase):
 
     def test_start_resumes_on_other_machine(self):
         self.store().start("12", None)
-        other = Path(tempfile.mkdtemp())
+        other = self.folder()
         state, created = self.store(other).start("https://github.com/acme/game/issues/12", None)
         self.assertFalse(created)
         self.assertEqual(state["task"]["ref"], "acme/game#12")

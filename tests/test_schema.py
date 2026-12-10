@@ -1,7 +1,5 @@
 import unittest
 
-import json
-
 from makeitso import task
 from makeitso.config import load_schema
 from makeitso.schema import ANNOTATIONS, KEYWORDS, SchemaError, validate
@@ -64,7 +62,7 @@ class ValidateTest(unittest.TestCase):
                     walk(node[key])
 
         walk(load_schema())
-        walk(json.loads(task.SCHEMA_FILE.read_text(encoding="utf-8")))
+        walk(task.load_schema())
 
 
 if __name__ == "__main__":

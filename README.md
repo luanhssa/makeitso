@@ -175,7 +175,7 @@ open findings and bugs, gates whose paths the branch touches and that did not pa
 `Closes #N`. Nothing blocks: what is missing goes into the PR and into the command output.
 
 `pr feedback` lists what still asks for attention: failed checks, unresolved review threads, reviews and
-comments, without bots.
+comments, without bots. On a very long PR, a `warning` names the lists that did not fit.
 
 ## Output format
 
