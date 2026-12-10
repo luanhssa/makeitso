@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from makeitso import hooks, phases, task, verify
+from makeitso import __version__, hooks, phases, task, verify
 from makeitso.store import Store
 from tests.fake_github import FakeGitHub
 from tests.home import isolate_home
@@ -179,8 +179,10 @@ class PluginHooksFileTest(unittest.TestCase):
                  "PostToolUse": "post-tool-use"}
         self.assertEqual(set(data["hooks"]), set(names))
         for event, groups in data["hooks"].items():
-            cmd = groups[0]["hooks"][0]["command"]
-            self.assertEqual(cmd, f'"${{CLAUDE_PLUGIN_ROOT}}/bin/makeitso-hook" {names[event]}')
+            hook = groups[0]["hooks"][0]
+            self.assertEqual(hook["command"], f'"${{CLAUDE_PLUGIN_ROOT}}/bin/makeitso-hook" {names[event]}')
+            # The script is bash. Without this, Windows with no Git Bash would hand the line to PowerShell.
+            self.assertEqual(hook["shell"], "bash")
 
 
 def _bash():
@@ -203,8 +205,9 @@ class GateTest(unittest.TestCase):
 
     def gate(self, event, payload, cwd, python=None):
         env = dict(os.environ, MAKEITSO_PYTHON=python or sys.executable)
-        return subprocess.run([_bash(), str(ROOT / "bin" / "makeitso-hook"), event], input=json.dumps(payload),
-                              capture_output=True, text=True, cwd=str(cwd), env=env)
+        text = payload if isinstance(payload, str) else json.dumps(payload)
+        return subprocess.run([_bash(), str(ROOT / "bin" / "makeitso-hook"), event], input=text,
+                              capture_output=True, text=True, encoding="utf-8", cwd=str(cwd), env=env)
 
     def opt_in(self):
         (self.root / ".claude").mkdir()
@@ -265,10 +268,76 @@ class GateTest(unittest.TestCase):
         self.assertEqual((out.returncode, out.stdout), (0, ""))
         self.assertFalse(trace.exists())
 
+    def test_same_keys_in_the_tool_input(self):
+        self.opt_in()
+        with tempfile.TemporaryDirectory() as other:
+            tool = {"tool_input": {"cwd": other, "session_id": "s9", "command": '"cwd": "/tmp"'}}
+            inside = {"session_id": "s1", "cwd": str(self.root), **tool}
+            self.assertIn("PostToolUse", self.gate("post-tool-use", inside, other).stdout)
+            outside = {"session_id": "s2", "cwd": other, "tool_input": {"cwd": str(self.root)}}
+            self.assertEqual(self.gate("post-tool-use", outside, other).stdout, "")
+
+    def test_cwd_with_accents(self):
+        self.opt_in()
+        sub = self.root / "ação"
+        sub.mkdir()
+        with tempfile.TemporaryDirectory() as above:
+            payload = {"cwd": str(sub)}
+            for raw in (json.dumps(payload, ensure_ascii=False), json.dumps(payload)):
+                with self.subTest(raw):
+                    out = self.gate("session-start", raw, above)
+                    self.assertIn("no current task", out.stdout)
+
+    def test_pr_create_with_escaped_space(self):
+        self.opt_in()
+        gh = FakeGitHub()
+        gh.add_issue(12, "Barra de vida")
+        Store(self.root, gh.adapter()).start("#12", "low")
+        for i, command in enumerate(("gh pr create", "gh pr\tcreate", "gh\npr\ncreate")):
+            with self.subTest(command):
+                payload = {"cwd": str(self.root), "session_id": f"s{i}", "tool_name": "Bash",
+                           "tool_input": {"command": command}}
+                self.assertIn("makeitso ship", self.gate("pre-tool-use", payload, self.root).stdout)
+
     def test_pre_tool_use_filter(self):
         self.opt_in()
         payload = {"cwd": str(self.root), "tool_name": "Bash", "tool_input": {"command": "git status"}}
         self.assertEqual(self.gate("pre-tool-use", payload, self.root).stdout, "")
+
+
+class ShimTest(unittest.TestCase):
+    """MAKEITSO_PYTHON: a path with spaces, or a command with arguments."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name) / "my python (x86)"
+        self.folder.mkdir()
+
+    def version(self, argv, python):
+        out = subprocess.run([*argv, "--version"], capture_output=True, text=True,
+                             env=dict(os.environ, MAKEITSO_PYTHON=python))
+        self.assertEqual((out.returncode, out.stdout.strip()), (0, f"makeitso {__version__}"), out.stderr)
+
+    @unittest.skipUnless(_bash(), "bash not found")
+    def test_bash(self):
+        shim = [_bash(), str(ROOT / "bin" / "makeitso")]
+        script = self.folder / "py"
+        script.write_bytes(f'#!/usr/bin/env bash\nexec "{Path(sys.executable).as_posix()}" "$@"\n'.encode("utf-8"))
+        script.chmod(0o755)
+        self.version(shim, script.as_posix())
+        if " " not in sys.executable:
+            self.version(shim, f"{Path(sys.executable).as_posix()} -B")
+
+    @unittest.skipUnless(os.name == "nt", "cmd shim")
+    def test_cmd(self):
+        shim = [str(ROOT / "bin" / "makeitso.cmd")]
+        script = self.folder / "py.cmd"
+        script.write_text(f'@"{sys.executable}" %*\n', encoding="utf-8")
+        self.version(shim, str(script))
+        self.version(shim, f'"{script}"')
+        if " " not in sys.executable:
+            self.version(shim, f"{sys.executable} -B")
 
 
 if __name__ == "__main__":
