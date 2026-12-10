@@ -36,6 +36,10 @@ def run(event: str, payload: dict, tree_fn: Optional[TreeFn] = None, base_fn: Op
     """
     cwd = Path(payload.get("cwd") or ".")
     found = config.find(cwd)
+    if found is None and event == "post-tool-use" and not config.in_repo(cwd):
+        # Read, Edit and Write do not move a session that started above the repos: the file says where the work is.
+        file = (payload.get("tool_input") or {}).get("file_path")
+        found = config.find(Path(file).parent) if file else None
     if found is None:
         return None
     path, root = found
@@ -77,6 +81,8 @@ def _context(event_name: str, store: Store, tree_fn) -> dict:
         lines += [f"Warning: {w}." for w in info["warnings"]]
         lines.append(RULES)
         text = "\n".join(lines)
+    if event_name == "PostToolUse":  # the session may be in a folder above the repo
+        text = f"makeitso works in {store.root.as_posix()}; run its commands there.\n" + text
     return {"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}}
 
 

@@ -78,6 +78,21 @@ class PostToolUseTest(HookCase):
         self.assertIsNone(self.hook("post-tool-use", tool_name="Bash"))
         self.assertIsNotNone(self.hook("post-tool-use", session="s2", tool_name="Bash"))
 
+    def test_file_tools_from_a_folder_above_the_repo(self):
+        self.start()
+        file = {"file_path": str(self.root / "src" / "a.py")}
+        with tempfile.TemporaryDirectory() as above:
+            out = self.hook("post-tool-use", cwd=above, tool_name="Read", tool_input=file)
+            text = out["hookSpecificOutput"]["additionalContext"]
+            self.assertIn(f"makeitso works in {self.root.resolve().as_posix()};", text)
+            self.assertIn("task acme/game#12", text)
+            self.assertIsNone(self.hook("post-tool-use", cwd=above, tool_name="Edit", tool_input=file))
+            self.assertIsNone(self.hook("post-tool-use", "s2", cwd=above, tool_name="Read",
+                                        tool_input={"file_path": str(Path(above) / "x")}))
+            # A session inside another repo that only reads a file of this one.
+            (Path(above) / ".git").mkdir()
+            self.assertIsNone(self.hook("post-tool-use", "s3", cwd=above, tool_name="Read", tool_input=file))
+
     def test_silent_after_session_start(self):
         self.hook("session-start")
         self.assertIsNone(self.hook("post-tool-use", tool_name="Bash"))
@@ -217,6 +232,7 @@ class PluginHooksFileTest(unittest.TestCase):
             self.assertEqual(hook["command"], f'"${{CLAUDE_PLUGIN_ROOT}}/bin/makeitso-hook" {names[event]}')
             # The script is bash. Without this, Windows with no Git Bash would hand the line to PowerShell.
             self.assertEqual(hook["shell"], "bash")
+        self.assertEqual(data["hooks"]["PostToolUse"][0]["matcher"], "Bash|Read|Edit|Write")
 
 
 def _bash():
@@ -310,6 +326,18 @@ class GateTest(unittest.TestCase):
             self.assertIn("PostToolUse", self.gate("post-tool-use", inside, other).stdout)
             outside = {"session_id": "s2", "cwd": other, "tool_input": {"cwd": str(self.root)}}
             self.assertEqual(self.gate("post-tool-use", outside, other).stdout, "")
+
+    def test_file_tools_from_a_folder_above_the_repo(self):
+        self.opt_in()
+        file = {"file_path": str(self.root / "sub" / "new" / "a.py"), "content": 'x "file_path": "/tmp/x"'}
+        with tempfile.TemporaryDirectory() as above:
+            payload = {"session_id": "s1", "cwd": above, "tool_name": "Write", "tool_input": file}
+            self.assertIn("makeitso works in", self.gate("post-tool-use", payload, above).stdout)
+            self.assertEqual(self.gate("post-tool-use", payload, above).stdout, "")  # once
+            payload["session_id"] = "s2"
+            self.assertEqual(self.gate("stop", payload, above).stdout, "")
+            (Path(above) / ".git").mkdir()  # the session is in another repo
+            self.assertEqual(self.gate("post-tool-use", payload, above).stdout, "")
 
     def test_cwd_with_accents(self):
         self.opt_in()

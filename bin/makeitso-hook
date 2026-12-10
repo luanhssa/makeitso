@@ -1,42 +1,46 @@
 #!/usr/bin/env bash
 # Fast gate in front of `makeitso hook <event>`: skips Python when there is nothing to do,
-# because hooks run on every turn and the tool hooks on every Bash call.
+# because hooks run on every turn and the tool hooks on every call of their tools.
 set -u
 event="${1:-}"
 input="$(cat)"
 
-# The session's current folder comes in the payload; $PWD is where the session started, which may be
-# a parent folder above the repo. JSON escapes Windows backslashes, so \\ becomes /.
-# A tool's input and output can have keys with the same names, so only what comes before them is read.
+# A tool's input and output can have keys with the same names as the event's, so the two parts are read apart.
 head="${input%%\"tool_input\"*}"
 head="${head%%\"tool_response\"*}"
-dir=""
-if [[ "$head" =~ \"cwd\"[[:space:]]*:[[:space:]]*\"([^\"]*)\" ]]; then
-  dir="${BASH_REMATCH[1]//\\\\//}"
-  # \u00e7 and the like (bash 4.2 or newer; an older one falls back to $PWD).
-  [[ "$dir" == *\\u* ]] && dir="$(printf '%b' "$dir")"
-fi
-[ -n "$dir" ] && [ -d "$dir" ] || dir="$PWD"
+tool="${input:${#head}}"
+
+# field <name> <json>: the first string value of a key, in REPLY, with JSON's \\ of Windows paths as /.
+field() {
+  local re="\"$1\"[[:space:]]*:[[:space:]]*\"([^\"]*)\""
+  REPLY=""
+  [[ "$2" =~ $re ]] || return 0
+  REPLY="${BASH_REMATCH[1]//\\\\//}"
+  # \u00e7 and the like (bash 4.2 or newer; an older one does not find the folder).
+  [[ "$REPLY" == *\\u* ]] && REPLY="$(printf '%b' "$REPLY")"
+  return 0
+}
 
 # Only repos that opted in with .claude/makeitso.json (search up to the repo root). A worktree
 # without its own config uses the main clone's: its .git file points into <main>/.git/worktrees/.
-while [ ! -f "$dir/.claude/makeitso.json" ]; do
-  if [ -f "$dir/.git" ]; then
-    line="$(head -n 1 "$dir/.git")"
-    gitdir="${line#gitdir: }"
-    main="${gitdir%/.git/worktrees/*}"
-    if [ "$main" != "$gitdir" ] && [ -f "$main/.claude/makeitso.json" ]; then
-      break
+# Returns 0 when opted in, 1 in a repo that did not, 2 outside any repo.
+opted_in() {
+  local dir="$1" line gitdir main parent
+  while [ ! -f "$dir/.claude/makeitso.json" ]; do
+    if [ -f "$dir/.git" ]; then
+      line="$(head -n 1 "$dir/.git")"
+      gitdir="${line#gitdir: }"
+      main="${gitdir%/.git/worktrees/*}"
+      [ "$main" != "$gitdir" ] && [ -f "$main/.claude/makeitso.json" ] && return 0
     fi
-  fi
-  if [ -e "$dir/.git" ] || [ -z "$dir" ] || [ "$dir" = "/" ]; then
-    exit 0
-  fi
-  parent="${dir%/*}"
-  # A drive root like C: has no slash left to strip, so the parent stays the same.
-  [ "$parent" = "$dir" ] && exit 0
-  dir="$parent"
-done
+    [ -e "$dir/.git" ] && return 1
+    parent="${dir%/*}"
+    # A drive root like C: has no slash left to strip, so the parent stays the same.
+    if [ -z "$dir" ] || [ "$parent" = "$dir" ]; then return 2; fi
+    dir="$parent"
+  done
+  return 0
+}
 
 case "$event" in
   pre-tool-use)
@@ -46,11 +50,25 @@ case "$event" in
     ;;
   post-tool-use)
     # Task context once per session, for sessions that started outside the repo.
-    if [[ "$head" =~ \"session_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9_-]+)\" ]]; then
-      [ -e "${MAKEITSO_HOME:-$HOME/.claude/makeitso}/sessions/${BASH_REMATCH[1]}" ] && exit 0
+    field session_id "$head"
+    if [[ "$REPLY" =~ ^[A-Za-z0-9_-]+$ ]]; then
+      [ -e "${MAKEITSO_HOME:-$HOME/.claude/makeitso}/sessions/$REPLY" ] && exit 0
     fi
     ;;
 esac
+
+# The session's current folder comes in the payload; $PWD is where the session started, which may be
+# a parent folder above the repo.
+field cwd "$head"
+[ -n "$REPLY" ] && [ -d "$REPLY" ] || REPLY="$PWD"
+opted_in "$REPLY"
+found=$?
+if [ "$found" = 2 ] && [ "$event" = post-tool-use ]; then
+  # Read, Edit and Write do not move the session into the repo: the file says where the work is.
+  field file_path "$tool"
+  [[ "$REPLY" == */* ]] && opted_in "${REPLY%/*}" && found=0
+fi
+[ "$found" = 0 ] || exit 0
 
 printf '%s' "$input" | "$(dirname "${BASH_SOURCE[0]}")/makeitso" hook "$event"
 exit 0
