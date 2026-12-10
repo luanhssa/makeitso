@@ -54,6 +54,18 @@ def gh_api(method: str, path: str, body: Optional[dict] = None) -> Any:
     return json.loads(out.stdout) if out.stdout.strip() else None
 
 
+def dig(data: Any, *keys: str) -> Any:
+    """data[k1][k2]... in a GraphQL answer, or None when a level is missing or null."""
+    for key in keys:
+        data = (data or {}).get(key)
+    return data
+
+
+def nodes(data: Any, *keys: str) -> list:
+    """The nodes of a GraphQL connection, without the null ones (no access to them); empty when it is null."""
+    return [n for n in dig(data, *keys, "nodes") or [] if n]
+
+
 def current_repo() -> str:
     try:
         out = subprocess.run(
@@ -97,11 +109,10 @@ class GitHub(Backlog):
         data = self._api("POST", "graphql", {
             "query": ISSUE_QUERY, "variables": {"owner": owner, "name": name, "number": num},
         })
-        node = ((data or {}).get("data") or {}).get("repository") or {}
-        node = node.get("issue")
+        node = dig(data, "data", "repository", "issue")
         if not node:
             raise BacklogError(f"issue not found: {repo}#{num}")
-        children = node.get("subIssues", {}).get("nodes", [])
+        children = nodes(node, "subIssues")
         parent = node.get("parent")
         linked = {f"{repo}#{num}"}
         linked |= {_short(c) for c in children}
@@ -112,7 +123,7 @@ class GitHub(Backlog):
             "title": node["title"],
             "state": node["state"].lower(),
             "url": node["url"],
-            "labels": [n["name"] for n in node.get("labels", {}).get("nodes", [])],
+            "labels": [n["name"] for n in nodes(node, "labels")],
             "parent": _link(parent) if parent else None,
             "children": [_link(c) for c in children],
             "related": _mentions(node.get("body") or "", repo, linked),

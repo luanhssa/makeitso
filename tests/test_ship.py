@@ -291,6 +291,23 @@ class FeedbackTest(unittest.TestCase):
         self.assertEqual(forge.summary(fb), ["2 failed checks", "1 open threads", "1 reviews", "1 comments"])
 
 
+    def test_null_fields(self):
+        def feedback(answer):
+            return forge.GitHubPRs(REPO, api=lambda *_: answer).feedback(7)
+
+        for answer in (None, {"data": None}, {"data": {"repository": None}},
+                       {"data": {"repository": {"pullRequest": None}}}):
+            with self.subTest(answer), self.assertRaisesRegex(BacklogError, "#7 not found"):
+                feedback(answer)
+        empty = {"pr": 7, "failed_checks": [], "threads": [], "reviews": [], "comments": []}
+        for pr in ({"comments": None, "reviews": None, "reviewThreads": None, "commits": None},
+                   {"comments": {"nodes": None}, "reviews": {"nodes": [None]},
+                    "reviewThreads": {"nodes": [{"isResolved": False, "comments": None}]},
+                    "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": None}}}]}}):
+            with self.subTest(pr):
+                self.assertEqual(feedback({"data": {"repository": {"pullRequest": pr}}}), empty)
+
+
 class PRsApiTest(unittest.TestCase):
     def test_find_create_update(self):
         calls = []

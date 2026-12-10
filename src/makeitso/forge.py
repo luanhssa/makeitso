@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import List, Optional
 
 from makeitso.backlog import BacklogError
-from makeitso.backlog.github import Api, current_repo, gh_api
+from makeitso.backlog.github import Api, current_repo, dig, gh_api, nodes
 
 FEEDBACK_QUERY = """
 query($owner: String!, $name: String!, $number: Int!) {
@@ -58,26 +58,25 @@ class GitHubPRs:
         owner, name = self.repo.split("/", 1)
         data = self._api("POST", "graphql", {"query": FEEDBACK_QUERY,
                                              "variables": {"owner": owner, "name": name, "number": number}})
-        pr = ((data or {}).get("data") or {}).get("repository", {}).get("pullRequest")
+        pr = dig(data, "data", "repository", "pullRequest")
         if pr is None:
             raise BacklogError(f"pull request #{number} not found in {self.repo}")
-        comments = [{"author": c["author"]["login"], "body": c["body"].strip(), "url": c["url"]}
-                    for c in pr["comments"]["nodes"] if _human(c)]
-        reviews = [{"author": r["author"]["login"], "state": r["state"].lower(), "body": r["body"].strip(),
+        comments = [{"author": c["author"]["login"], "body": _body(c), "url": c["url"]}
+                    for c in nodes(pr, "comments") if _human(c)]
+        reviews = [{"author": r["author"]["login"], "state": r["state"].lower(), "body": _body(r),
                     "url": r["url"]}
-                   for r in pr["reviews"]["nodes"] if _human(r) and (r["body"].strip() or r["state"] == "CHANGES_REQUESTED")]
+                   for r in nodes(pr, "reviews") if _human(r) and (_body(r) or r["state"] == "CHANGES_REQUESTED")]
         threads = []
-        for t in pr["reviewThreads"]["nodes"]:
-            notes = [c for c in t["comments"]["nodes"] if _human(c)]
+        for t in nodes(pr, "reviewThreads"):
+            notes = [c for c in nodes(t, "comments") if _human(c)]
             if t["isResolved"] or not notes:
                 continue
             threads.append({"path": t["path"], "line": t["line"], "outdated": t["isOutdated"],
-                            "comments": [{"author": c["author"]["login"], "body": c["body"].strip()} for c in notes],
+                            "comments": [{"author": c["author"]["login"], "body": _body(c)} for c in notes],
                             "url": notes[0]["url"]})
         checks = []
-        for node in pr["commits"]["nodes"]:
-            rollup = node["commit"].get("statusCheckRollup") or {}
-            for c in (rollup.get("contexts") or {}).get("nodes", []):
+        for node in nodes(pr, "commits"):
+            for c in nodes(node, "commit", "statusCheckRollup", "contexts"):
                 if c["__typename"] == "CheckRun" and c.get("conclusion") in FAILED:
                     checks.append({"name": c["name"], "url": c.get("detailsUrl") or ""})
                 elif c["__typename"] == "StatusContext" and c.get("state") in FAILED:
@@ -89,6 +88,10 @@ class GitHubPRs:
 def _pr(raw: dict) -> dict:
     return {"number": raw["number"], "url": raw["html_url"], "body": raw.get("body") or "",
             "title": raw.get("title", "")}
+
+
+def _body(node: dict) -> str:
+    return (node.get("body") or "").strip()
 
 
 def _human(node: dict) -> bool:
