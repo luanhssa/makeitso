@@ -152,6 +152,33 @@ class SaveTest(StoreCase):
         self.assertEqual([x["title"] for x in self.store().load()["steps"]], ["um", "dois"])
         self.assertIn("2. dois", self.state_comments()[0]["body"])
 
+    def test_start_sends_an_offline_change(self):
+        s = self.store()
+        state, _ = s.start("#12", "low")
+        self.gh.down = True
+        with self.warnings():
+            s.save(task.add_step(state, "offline", [], None))
+        self.gh.down = False
+        state, created = self.store().start("#12", "high")
+        self.assertFalse(created)
+        self.assertEqual(([x["title"] for x in state["steps"]], state["task"]["risk"]), (["offline"], "high"))
+        self.assertIn("1. offline", self.state_comments()[0]["body"])
+
+    def test_start_with_an_offline_change_and_a_conflict(self):
+        a = self.store()
+        state, _ = a.start("#12", None)
+        self.gh.down = True
+        with self.warnings():
+            a.save(task.add_step(state, "de a", [], None))
+        self.gh.down = False
+        b = self.other_machine()
+        b.start("#12", None)
+        b.save(task.add_step(b.load(), "de b", [], None))
+        with self.assertRaisesRegex(ConflictError, "drop-local"):
+            self.store().start("#12", None)
+        self.store().drop_local()
+        self.assertEqual([x["title"] for x in self.store().start("#12", None)[0]["steps"]], ["de b"])
+
     def test_conflict_stops_writes_but_not_reads(self):
         a = self.store()
         a.start("#12", None)

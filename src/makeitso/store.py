@@ -115,7 +115,7 @@ class Store:
         """
         ref = self.current()
         if self._read_cache(ref).get("pending"):
-            self.load()  # send it now: start would read the issue over it
+            self.load()  # send it now: no command of this checkout would
             if self._read_cache(ref).get("pending"):
                 raise task.TaskError(f"{ref} has a local change not sent to the issue: try again online, "
                                      "or discard it with makeitso task drop-local")
@@ -142,9 +142,13 @@ class Store:
             return self._start_local(ref, risk, title)
         comment = self.backlog.find_state_comment(ref)
         if comment:
-            state = task.parse(comment.body)
             self._set_current(ref)
-            self._save_cache(ref, comment.id, comment.body, state, pending=False)
+            cache = self._read_cache(ref)
+            if cache.get("pending"):  # a change made offline: send it, do not read the issue over it
+                state = self.save(cache["state"])
+            else:
+                state = task.parse(comment.body)
+                self._save_cache(ref, comment.id, comment.body, state, pending=False)
             if risk and risk != state["task"]["risk"]:
                 state = self.save(task.set_risk(state, risk))
             return state, False
