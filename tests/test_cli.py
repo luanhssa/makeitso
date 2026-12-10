@@ -122,6 +122,54 @@ class TaskCommandsTest(unittest.TestCase):
         self.assertEqual(state["bugs"][1], {"id": 2, "text": "crash", "status": "open", "severity": "blocker"})
         self.assertEqual(len(state["findings"]) + len(state["bugs"]), 3)
 
+    def test_edit_and_remove_steps(self):
+        self.cli("task", "start", "#12", "--risk", "low")
+        self.cli("task", "step", "add", "um", "--files", "a.gd", "--check", "hud")
+        self.cli("task", "step", "add", "dois")
+        self.assertEqual(self.cli("task", "step", "edit", "1", "--title", "Um", "--files", "b.gd, c.gd")[1],
+                         "step 1 changed\n")
+        self.assertEqual(self.cli("task", "step", "edit", "2", "--check", "barra")[0], 0)
+        steps = lambda: json.loads(self.cli("show", "--format", "json")[1])["steps"]
+        self.assertEqual(steps(), [
+            {"id": 1, "title": "Um", "done": False, "files": ["b.gd", "c.gd"], "check": "hud"},
+            {"id": 2, "title": "dois", "done": False, "check": "barra"}])
+        self.cli("task", "step", "edit", "1", "--files", "", "--check", "")
+        self.assertEqual(steps()[0], {"id": 1, "title": "Um", "done": False})
+        self.cli("task", "step", "done", "1")
+        self.assertEqual(self.cli("task", "step", "remove", "2")[1], "step 2 removed\n")
+        self.assertEqual([x["id"] for x in steps()], [1])
+        self.assertEqual(json.loads(self.cli("next", "--format", "json")[1])["reached"], "verify")  # nothing open
+
+    def test_edit_and_remove_errors(self):
+        self.cli("task", "start", "#12")
+        self.cli("task", "step", "add", "um")
+        self.assertEqual(self.cli("task", "step", "remove", "5")[::2], (1, "makeitso: no step 5\n"))
+        self.assertEqual(self.cli("task", "step", "edit", "5", "--title", "x")[0], 1)
+        self.assertEqual(self.cli("task", "step", "edit", "1")[0], 2)
+        self.assertEqual(self.cli("task", "step", "edit", "1", "--title", "")[0], 1)  # the schema wants a title
+
+    def test_clear(self):
+        self.assertEqual(self.cli("task", "clear")[0], 1)  # nothing to clear
+        self.cli("task", "start", "#12")
+        self.cli("task", "step", "add", "um")
+        code, out, _ = self.cli("task", "clear")
+        self.assertEqual(code, 0)
+        self.assertIn("makeitso task start acme/game#12", out)
+        self.assertIn("no current task", self.cli("show")[2])
+        self.assertTrue(self.cli("task", "start", "#12")[1].startswith("resumed"))
+        self.assertIn("um", self.cli("show")[1])
+
+    def test_clear_does_not_lose_an_unsent_change(self):
+        self.cli("task", "start", "#12")
+        self.gh.down = True
+        self.cli("task", "step", "add", "offline")
+        code, _, err = self.cli("task", "clear")
+        self.assertEqual(code, 1)
+        self.assertIn("not sent", err)
+        self.gh.down = False
+        self.assertEqual(self.cli("task", "clear")[0], 0)
+        self.assertIn("offline", next(iter(self.gh.comments.values()))["body"])
+
     def test_errors_have_codes(self):
         self.assertEqual(self.cli("show")[0], 1)  # no current task
         self.cli("task", "start", "#12")

@@ -56,7 +56,8 @@ purpose.
 4. **Implement.** Trivial: edit yourself, `makeitso verify <filter>`, `makeitso task step done <id>`. Otherwise
    call `makeitso:implementer` with the repo path, the branch, the step ids and only the notes the steps do
    not carry. When
-   it returns: a deviation within the plan's intent is fine (adjust the step); one that changes architecture or
+   it returns: a deviation within the plan's intent is fine (`makeitso task step edit <id>`; a step
+   no longer needed: `makeitso task step remove <id>`, never a false `done`); one that changes architecture or
    scope goes to the user; a failed check goes back to it with only the failing lines.
 5. **Verify.** `makeitso verify` with no filter. This is your independent proof.
 6. **Review.** Follow `makeitso:review`. At most 2 cycles of findings, then take it to the user.
@@ -67,7 +68,8 @@ purpose.
    the closing line, and lists what is missing. A `next` in the report (Jira): do it with the Atlassian MCP. A missing gate: run the role skill its `role` names
    (`/makeitso:art-inspect`, `/makeitso:qa`), which records it, or ask the user.
 8. **Report** to the user in up to 8 lines: PR link, verify result, findings accepted and refused, how to
-   validate. `makeitso status` gives the summary lines.
+   validate. `makeitso status` gives the summary lines. Once the PR is merged, `makeitso task clear` detaches the
+   checkout from the task.
 
 If the user reports a problem after delivery, ask one question about how they reproduced it before digging.
 PR comments: `/makeitso:feedback`.

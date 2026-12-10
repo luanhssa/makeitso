@@ -138,6 +138,8 @@ makeitso status            # short summary in the project language
 makeitso verify [filter]   # runs verify.command; only the unfiltered run is recorded
                            # a green run already recorded for the same code is reused (--force runs again)
 makeitso task review approved|changes
+makeitso task step edit|remove <id>   # the plan changed on the way
+makeitso task clear        # after the merge: this checkout has no current task; the state is kept
 ```
 
 Offline, commands use the local copy and say so once; the change is sent on the next command that reaches the issue.
