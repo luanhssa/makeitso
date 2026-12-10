@@ -63,7 +63,7 @@ class ReachedTest(unittest.TestCase):
 
     def test_skip_waives_planning_only(self):
         s, gaps = phases.enter(state(), "review", TREE)  # adopted mid-way, no brief or plan
-        self.assertEqual(gaps, [("verify", [])])
+        self.assertEqual(gaps, [("brief", []), ("plan", []), ("verify", [])])
         self.assertEqual(phases.reached(s, TREE), "verify")
         s = phases.record_verify(s, TREE, True)
         s = phases.record_review(s, TREE, "approved")
@@ -86,9 +86,19 @@ class EnterTest(unittest.TestCase):
     def test_forward_without_conditions_records_skip(self):
         s, gaps = phases.enter(state(), "review", TREE)
         self.assertEqual(s["phase"], "review")
-        self.assertEqual(gaps, [("verify", [])])
+        self.assertEqual(gaps, [("brief", []), ("plan", []), ("verify", [])])
         self.assertEqual(s["skips"][0]["from"], "intake")
-        self.assertEqual(s["skips"][0]["missing"], ["verify green on the current code"])
+        self.assertEqual(s["skips"][0]["missing"],
+                         ["brief", "plan with at least one step", "verify green on the current code"])
+
+    def test_phases_jumped_over_count(self):
+        # No open steps, so verify itself lacks nothing; plan and implement do.
+        s, gaps = phases.enter(state(), "verify", TREE)
+        self.assertEqual(gaps, [("brief", []), ("plan", [])])
+        self.assertEqual((s["skips"][0]["from"], s["skips"][0]["to"]), ("intake", "verify"))
+        self.assertEqual((s["phase"], phases.reached(s, TREE)), ("verify", "verify"))
+        s, gaps = phases.enter(state("low"), "verify", TREE)
+        self.assertEqual((gaps, s["skips"]), ([], []))
 
     def test_going_back_is_free(self):
         s, _ = phases.enter(state(), "review", TREE)

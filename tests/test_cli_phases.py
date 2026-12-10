@@ -98,7 +98,7 @@ class PhaseCommandsTest(GitRepoCase):
     def test_phase_skip_and_review(self):
         code, out, err = self.cli("task", "phase", "ship")
         self.assertEqual((code, out), (0, "phase ship\n"))
-        self.assertIn("without: review approved on the current code (skip recorded)", err)
+        self.assertIn("without: verify green on the current code; review approved on the current code (skip recorded)", err)
         self.cli("verify")
         self.assertIn("review approved recorded", self.cli("task", "review", "approved")[1])
         self.assertEqual(self.next()["reached"], "ship")
