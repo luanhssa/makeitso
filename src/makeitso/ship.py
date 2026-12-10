@@ -144,11 +144,11 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
     ref = state["task"]["ref"]
     url = store.backlog.url(ref)
     repo.push(branch)
-    pr = prs.find(branch)
+    pr = prs.find(branch, repo.origin())
     if pr is None:
         content = body if body is not None else default_body(state, lang)
         sect = section(new_state, head_tree, gates, prs.repo, url, lang)
-        pr = prs.create(title or state["task"]["title"], branch, base, compose(content, sect))
+        pr = prs.create(title or state["task"]["title"], branch, base, compose(content, sect), repo.origin())
         created = True
     else:
         content = body if body is not None else pr["body"]
