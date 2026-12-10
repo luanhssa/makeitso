@@ -26,8 +26,14 @@ RULES = (
 )
 
 
-def run(event: str, payload: dict, tree_fn: Optional[Callable[[Path], Optional[str]]] = None) -> Optional[dict]:
-    """Return the JSON Claude Code expects on stdout, or None for no output."""
+TreeFn = Callable[[Path], Optional[str]]
+
+
+def run(event: str, payload: dict, tree_fn: Optional[TreeFn] = None, base_fn: Optional[TreeFn] = None) -> Optional[dict]:
+    """Return the JSON Claude Code expects on stdout, or None for no output.
+
+    tree_fn gives the tree of the working copy, base_fn the one where the branch started; tests replace them.
+    """
     cwd = Path(payload.get("cwd") or ".")
     found = config.find(cwd)
     if found is None:
@@ -40,6 +46,8 @@ def run(event: str, payload: dict, tree_fn: Optional[Callable[[Path], Optional[s
     store = Store(root, backlog=None, config=cfg if isinstance(cfg, dict) else {})  # cache only
     if tree_fn is None:
         tree_fn = lambda top: git.tree_or_none(top, store.config.get("ignore_dirty", []))
+    if base_fn is None:
+        base_fn = lambda top: git.base_tree(top, store.config.get("base_branch"))
     if event == "session-start":
         _mark_session(store, payload)
         return _context("SessionStart", store, tree_fn)
@@ -48,7 +56,7 @@ def run(event: str, payload: dict, tree_fn: Optional[Callable[[Path], Optional[s
             return None
         return _context("PostToolUse", store, tree_fn)
     if event == "stop":
-        return _stop(store, payload, tree_fn)
+        return _stop(store, payload, tree_fn, base_fn)
     if event == "pre-tool-use":
         return _pre_tool_use(store, payload)
     return None
@@ -96,8 +104,12 @@ def _mark_session(store: Store, payload: dict) -> bool:
     return True
 
 
-def stop_reminders(state: dict, tree: Optional[str]) -> List[Tuple[str, str]]:
-    """(signature, message) pairs. The signature changes only when the situation does."""
+def stop_reminders(state: dict, tree: Optional[str],
+                   base: Callable[[], Optional[str]] = lambda: None) -> List[Tuple[str, str]]:
+    """(signature, message) pairs. The signature changes only when the situation does.
+
+    base gives the tree where the branch started; it is called only when needed.
+    """
     out = []
     pos = phases.PHASES.index(state["phase"])
     v = state.get("verify")
@@ -106,6 +118,13 @@ def stop_reminders(state: dict, tree: Optional[str]) -> List[Tuple[str, str]]:
             out.append(("no-verify", "steps are done but `makeitso verify` never ran"))
         elif v is not None and v["sha"] != tree:
             out.append((f"stale-verify:{v['sha']}", "the code changed after the last `makeitso verify`"))
+    if tree and v is not None and not v["ok"] and v["sha"] == tree:
+        out.append((f"red-verify:{tree}", "the last `makeitso verify` failed on this code"))
+    if tree and v is None and not state["steps"] and state["task"]["risk"] == "low":
+        # Low risk may have no steps, and then the phase does not move: look at the code itself.
+        start = base()
+        if start and start != tree:
+            out.append(("no-verify", "the code changed and `makeitso verify` never ran"))
     if state["phase"] == "implement":
         open_steps = [s["id"] for s in state["steps"] if not s["done"]]
         done = len(state["steps"]) - len(open_steps)
@@ -116,13 +135,13 @@ def stop_reminders(state: dict, tree: Optional[str]) -> List[Tuple[str, str]]:
     return out
 
 
-def _stop(store: Store, payload: dict, tree_fn) -> Optional[dict]:
+def _stop(store: Store, payload: dict, tree_fn, base_fn) -> Optional[dict]:
     if payload.get("stop_hook_active"):
         return None
     state = store.cached()
     if state is None:
         return None
-    pending = _unwarned(store, payload, stop_reminders(state, tree_fn(store.root)))
+    pending = _unwarned(store, payload, stop_reminders(state, tree_fn(store.root), lambda: base_fn(store.root)))
     if not pending:
         return None
     reason = "makeitso reminder: " + "; ".join(pending) + ". Fix it, or stop again if this is intended."

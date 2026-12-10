@@ -30,10 +30,10 @@ class HookCase(unittest.TestCase):
         self.gh = FakeGitHub()
         self.gh.add_issue(12, "Barra de vida")
         self.store = Store(self.root, self.gh.adapter())
-        self.tree = TREE
+        self.tree = self.base = TREE
 
-    def start(self):
-        self.store.start("#12", "medium")
+    def start(self, risk="medium"):
+        self.store.start("#12", risk)
 
     def change(self, fn):
         self.store.save(fn(self.store.load()))
@@ -41,7 +41,7 @@ class HookCase(unittest.TestCase):
     def hook(self, event, session="s1", **payload):
         self.gh.calls.clear()
         out = hooks.run(event, {"cwd": str(self.root), "session_id": session, **payload},
-                        tree_fn=lambda _root: self.tree)
+                        tree_fn=lambda _root: self.tree, base_fn=lambda _root: self.base)
         self.assertEqual(self.gh.calls, [], "hooks must not touch the network")
         return out
 
@@ -125,9 +125,43 @@ class StopTest(HookCase):
         self.tree = "c" * 40
         self.assertIsNotNone(self.hook("stop"))  # new verify, new edit: new reminder
 
+    def test_red_verify_once(self):
+        self.change(lambda s: phases.record_verify(task.mark_step(task.mark_step(s, 1, True), 2, True), TREE, False))
+        self.assertIn("failed on this code", self.hook("stop")["reason"])
+        self.assertIsNone(self.hook("stop"))
+        self.change(lambda s: phases.record_verify(s, TREE, False))  # failed again on the same code
+        self.assertIsNone(self.hook("stop"))
+        self.tree = OTHER
+        self.assertIn("code changed after the last", self.hook("stop")["reason"])
+        self.change(lambda s: phases.record_verify(s, OTHER, False))
+        self.assertIn("failed on this code", self.hook("stop")["reason"])
+
     def test_no_git_no_verify_reminders(self):
         self.change(lambda s: task.mark_step(task.mark_step(s, 1, True), 2, True))
         self.tree = None
+        self.assertIsNone(self.hook("stop"))
+
+
+class StopLowRiskTest(HookCase):
+    """Low risk with no steps: the phase does not say that work started, the code does."""
+
+    def test_changed_code_without_verify(self):
+        self.start("low")
+        self.assertIsNone(self.hook("stop"))  # nothing changed yet
+        self.tree = OTHER
+        self.assertIn("`makeitso verify` never ran", self.hook("stop")["reason"])
+        self.assertIsNone(self.hook("stop"))
+        self.change(lambda s: phases.record_verify(s, OTHER, True))
+        self.assertIsNone(self.hook("stop", session="s2"))
+
+    def test_unknown_base_is_silent(self):
+        self.start("low")
+        self.tree, self.base = OTHER, None
+        self.assertIsNone(self.hook("stop"))
+
+    def test_other_risks_are_still_planning(self):
+        self.start("medium")
+        self.tree = OTHER
         self.assertIsNone(self.hook("stop"))
 
 

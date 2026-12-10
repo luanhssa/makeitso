@@ -1,6 +1,8 @@
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from makeitso import git as mgit
 from tests.gitrepo import GitRepoCase, git
@@ -107,6 +109,33 @@ class DefaultBranchTest(GitRepoCase):
         git(self.repo, "symbolic-ref", "HEAD", "refs/heads/master")
         self.commit(self.repo)
         self.assertEqual(mgit.Repo(self.repo).default_branch(), "master")
+
+
+class BaseTreeTest(GitRepoCase):
+    def commit(self):
+        git(self.repo, "add", "-A")
+        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+            "commit", "-q", "-m", "x")
+
+    def test_tree_where_the_branch_started(self):
+        self.assertIsNone(mgit.base_tree(self.repo))  # no commit yet
+        git(self.repo, "symbolic-ref", "HEAD", "refs/heads/main")
+        self.commit()
+        start = mgit.tree(self.repo)
+        git(self.repo, "checkout", "-q", "-b", "feat/x")
+        self.assertEqual(mgit.base_tree(self.repo), start)
+        self.write("b.txt", "b\n")
+        self.commit()
+        self.assertEqual(mgit.base_tree(self.repo), start)
+        self.assertEqual(mgit.base_tree(self.repo, "feat/x"), mgit.tree(self.repo))
+        self.assertIsNone(mgit.base_tree(self.repo, "nope"))
+
+    def test_never_asks_the_remote(self):
+        git(self.repo, "symbolic-ref", "HEAD", "refs/heads/main")
+        self.commit()
+        with mock.patch("makeitso.git.subprocess.run", side_effect=subprocess.run) as run:
+            mgit.base_tree(self.repo)
+        self.assertFalse([c for c in run.call_args_list if "ls-remote" in c.args[0]])
 
 
 class OriginTest(GitRepoCase):
