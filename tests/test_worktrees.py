@@ -7,11 +7,13 @@ which holds its HEAD and a commondir file back to <main>/.git.
 import contextlib
 import io
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from makeitso import cli, config, hooks, task
+from makeitso import cli, config, hooks, store, task
 from makeitso.backlog.jira import Jira
 from makeitso.store import NoTaskError, Store, branch_key
 from tests.fake_github import FakeGitHub
@@ -145,6 +147,28 @@ class SharedStateTest(RepoCase):
         self.checkout(self.main, "feat/60-cor")
         store.save(task.set_risk(state, "high"))
         self.assertEqual(self.risks(gh), {60: ("acme/game#60", "low"), 52: ("acme/game#52", "high")})
+
+    def test_checkouts_started_at_the_same_time(self):
+        code = ("import sys; sys.path.insert(0, sys.argv[1])\n"
+                "from pathlib import Path\n"
+                "from makeitso.backlog.jira import Jira\n"
+                "from makeitso.store import Store\n"
+                "for _ in range(10):\n"
+                "    s = Store(Path(sys.argv[2]), Jira('x.y', 'APP')); s.start(sys.argv[3], None, 't')\n"
+                "    assert s.current() == sys.argv[3] and s.load()\n")
+        src = str(Path(store.__file__).resolve().parents[1])
+        runs = []
+        for i in range(6):
+            root = self.worktree(f"w{i}", f"feat/sem-chave-{i}")
+            runs.append((root, f"APP-{i}", subprocess.Popen(
+                [sys.executable, "-c", code, src, str(root), f"APP-{i}"], stderr=subprocess.PIPE, text=True)))
+        for _, ref, proc in runs:
+            err = proc.communicate()[1]
+            self.assertEqual(proc.returncode, 0, f"{ref}: {err}")
+        for root, ref, _ in runs:
+            self.assertEqual(self.jira_store(root).current(), ref)
+        self.checkout(self.main, "feat/APP-3-x")  # and the repo knows them all
+        self.assertEqual(self.jira_store(self.main).current(), "APP-3")
 
     def test_key_of_another_repo_is_ignored(self):
         other = self.base / "other"

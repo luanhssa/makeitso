@@ -11,7 +11,7 @@
       "type": "object",
       "required": ["type"],
       "additionalProperties": false,
-      "description": "Where tasks come from. github uses gh and keeps the task state in an issue comment; jira keeps it only in .makeitso/ and the agent talks to Jira through the Atlassian MCP.",
+      "description": "Where tasks come from. github uses gh and keeps the task state in an issue comment; jira keeps it only on the machine, in ~/.claude/makeitso/, and the agent talks to Jira through the Atlassian MCP.",
       "properties": {
         "type": { "enum": ["github", "jira"] },
         "repo": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", "description": "github: owner/name. Default: the origin remote." },
