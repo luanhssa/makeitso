@@ -235,13 +235,13 @@ def _show(args) -> int:
 
 def _next(args) -> int:
     store = args.store_factory(Path.cwd())
-    _print(phases.next_info(store.load(), git.tree_or_none(store.root)), args.format)
+    _print(phases.next_info(store.load(), _tree_or_none(store)), args.format)
     return OK
 
 
 def _status(args) -> int:
     store = args.store_factory(Path.cwd())
-    print("\n".join(phases.summary(store.load(), git.tree_or_none(store.root), i18n.language(store.config))))
+    print("\n".join(phases.summary(store.load(), _tree_or_none(store), i18n.language(store.config))))
     return OK
 
 
@@ -264,8 +264,14 @@ def _verify(args) -> int:
     if args.filter:
         print(f"verify {args.filter}: {status} (filtered run, not recorded)")
         return OK if res.ok else FAIL
+    before, tree = tree, _tree(store)  # the command may write files (formatter, lockfile): record what it left
     state = store.save(phases.follow(phases.record_verify(state, tree, res.ok), tree))
     print(f"verify: {status}, recorded for tree {tree[:7]}; full log: {log}")
+    if tree != before:
+        files = git.changed_between(store.root, before, tree)
+        more = f" and {len(files) - 3} more" if len(files) > 3 else ""
+        print(f"warning: files changed while verify ran ({', '.join(files[:3])}{more}); recorded with them. "
+              "Build output that changes every run goes in .gitignore or ignore_dirty", file=sys.stderr)
     for w in phases.warnings(state, tree):
         print(f"warning: {w}", file=sys.stderr)
     return OK if res.ok else FAIL
@@ -273,7 +279,7 @@ def _verify(args) -> int:
 
 def _task_phase(args) -> int:
     store = args.store_factory(Path.cwd())
-    state, gaps = phases.enter(store.load(), args.phase, git.tree_or_none(store.root))
+    state, gaps = phases.enter(store.load(), args.phase, _tree_or_none(store))
     store.save(state)
     print(f"phase {args.phase}")
     if gaps:
@@ -331,9 +337,13 @@ def _task_gate(args) -> int:
 
 def _tree(store) -> str:
     try:
-        return git.tree(store.root)
+        return git.tree(store.root, store.config.get("ignore_dirty", []))
     except git.GitError as exc:
         raise _UsageError(f"needs a git repository: {exc}") from None
+
+
+def _tree_or_none(store) -> Optional[str]:
+    return git.tree_or_none(store.root, store.config.get("ignore_dirty", []))
 
 
 def _task_start(args) -> int:
@@ -356,7 +366,7 @@ def _change(args, fn, message: str) -> int:
 
 def _follow(store, state: dict) -> dict:
     """Recorded phase follows the evidence (phases.follow)."""
-    return phases.follow(state, git.tree_or_none(store.root))
+    return phases.follow(state, _tree_or_none(store))
 
 
 def _add(args, key: str, fn) -> int:

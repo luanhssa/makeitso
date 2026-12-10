@@ -42,7 +42,7 @@
     },
     "ignore_dirty": {
       "type": "array",
-      "description": "Globs of tracked files that tools rewrite (build metadata); ship does not warn about them.",
+      "description": "Globs of tracked files that tools rewrite (build metadata): uncommitted changes to them do not make verify, review or gates stale, and ship does not warn about them.",
       "items": { "type": "string", "minLength": 1 }
     },
     "gates": {

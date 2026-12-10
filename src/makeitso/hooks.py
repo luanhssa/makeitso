@@ -26,7 +26,7 @@ RULES = (
 )
 
 
-def run(event: str, payload: dict, tree_fn: Callable[[Path], Optional[str]] = git.tree_or_none) -> Optional[dict]:
+def run(event: str, payload: dict, tree_fn: Optional[Callable[[Path], Optional[str]]] = None) -> Optional[dict]:
     """Return the JSON Claude Code expects on stdout, or None for no output."""
     cwd = Path(payload.get("cwd") or ".")
     found = config.find(cwd)
@@ -38,6 +38,8 @@ def run(event: str, payload: dict, tree_fn: Callable[[Path], Optional[str]] = gi
     except (OSError, ValueError):
         cfg = {}
     store = Store(root, backlog=None, config=cfg if isinstance(cfg, dict) else {})  # cache only
+    if tree_fn is None:
+        tree_fn = lambda top: git.tree_or_none(top, store.config.get("ignore_dirty", []))
     if event == "session-start":
         _mark_session(store, payload)
         return _context("SessionStart", store, tree_fn)

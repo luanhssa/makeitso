@@ -6,16 +6,18 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Sequence
+
+from makeitso.globs import path_matcher
 
 
 class GitError(Exception):
     """git is missing or the folder is not a repository."""
 
 
-def _git(root: Path, *args: str, env: Optional[dict] = None) -> str:
+def _git(root: Path, *args: str, env: Optional[dict] = None, stdin: Optional[str] = None) -> str:
     try:
-        out = subprocess.run(["git", *args], cwd=str(root), env=env, capture_output=True,
+        out = subprocess.run(["git", *args], cwd=str(root), env=env, input=stdin, capture_output=True,
                              text=True, encoding="utf-8", errors="replace")
     except FileNotFoundError:
         raise GitError("git not found") from None
@@ -24,11 +26,12 @@ def _git(root: Path, *args: str, env: Optional[dict] = None) -> str:
     return out.stdout.strip()
 
 
-def tree(root: Path) -> str:
+def tree(root: Path, ignore_dirty: Sequence[str] = ()) -> str:
     """Hash of the working copy as it is now: tracked and untracked files, not ignored ones.
 
     Committing the same content gives the same hash, so a verify run before the commit still
-    counts after it. Uses a copy of the index, so the real index is never touched.
+    counts after it. Tracked files that match ignore_dirty count as they are in the index, so a tool
+    that rewrites them does not change the hash. Uses a copy of the index, so the real index is never touched.
     """
     index = Path(_git(root, "rev-parse", "--git-path", "index"))
     if not index.is_absolute():
@@ -36,10 +39,34 @@ def tree(root: Path) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         tmp_index = Path(tmp) / "index"
         if index.exists():
-            shutil.copyfile(index, tmp_index)
+            # With the date of the original: git trusts an entry older than the index without reading the
+            # file, so a newer copy would hide a same-size edit made right after a git add.
+            shutil.copy2(index, tmp_index)
         env = dict(os.environ, GIT_INDEX_FILE=str(tmp_index))
+        kept = _index_entries(root, ignore_dirty) if ignore_dirty else ""
         _git(root, "add", "-A", env=env)
+        if kept:
+            _git(root, "update-index", "-z", "--index-info", env=env, stdin=kept)
         return _git(root, "write-tree", env=env)
+
+
+def _index_entries(root: Path, patterns: Sequence[str]) -> str:
+    """Index entries of the changed tracked files that match patterns, as update-index --index-info reads them."""
+    match = path_matcher(list(patterns))
+    changed = {f for f in _git(root, "ls-files", "-m", "-z", "--full-name").split("\0") if f and match(f)}
+    if not changed:
+        return ""
+    out = []
+    for entry in _git(root, "ls-files", "-s", "-z", "--full-name").split("\0"):
+        info, _, path = entry.partition("\t")
+        if path in changed and info.endswith(" 0"):  # other stages are a merge in progress
+            out.append(entry + "\0")
+    return "".join(out)
+
+
+def changed_between(root: Path, old: str, new: str) -> list:
+    """Files that differ between two trees."""
+    return _git(root, "diff", "--name-only", old, new).splitlines()
 
 
 def remote_ref_with(start: Path, rel: str) -> Optional[str]:
@@ -57,9 +84,9 @@ def remote_ref_with(start: Path, rel: str) -> Optional[str]:
     return None
 
 
-def tree_or_none(root: Path) -> Optional[str]:
+def tree_or_none(root: Path, ignore_dirty: Sequence[str] = ()) -> Optional[str]:
     try:
-        return tree(root)
+        return tree(root, ignore_dirty)
     except GitError:
         return None
 
