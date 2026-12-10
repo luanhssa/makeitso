@@ -173,6 +173,18 @@ class IssueTest(StoreCase):
         self.assertEqual(info["related"], ["acme/game#7", "acme/engine#3"])
         self.assertEqual(info["labels"], ["bug"])
 
+    def test_null_fields(self):
+        def issue(answer):
+            return GitHub("acme/game", api=lambda *_: answer).issue("#12")
+
+        for answer in (None, {"data": None}, {"data": {"repository": None}}):
+            with self.subTest(answer), self.assertRaisesRegex(BacklogError, "not found"):
+                issue(answer)
+        node = {"title": "x", "body": None, "state": "OPEN", "url": "u", "labels": None, "parent": None,
+                "subIssues": None}
+        info = issue({"data": {"repository": {"issue": node}}})
+        self.assertEqual((info["labels"], info["children"], info["related"], info["body"]), ([], [], [], ""))
+
     def test_missing_issue(self):
         with self.assertRaisesRegex(BacklogError, "not found"):
             self.gh.adapter().issue("#99")
