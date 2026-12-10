@@ -43,7 +43,7 @@ class FakeGitHub:
         if m:
             cid = int(m.group(1))
             if cid not in self.comments:
-                raise BacklogError(f"gh api {path}: Not Found (HTTP 404)")
+                raise BacklogError(f"gh api {path}: Not Found (HTTP 404)", 404)
             if method == "PATCH":
                 self.comments[cid]["body"] = body["body"]
             return dict(self.comments[cid])

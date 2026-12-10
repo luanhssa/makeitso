@@ -5,7 +5,11 @@ from typing import Optional
 
 
 class BacklogError(Exception):
-    """The backlog could not be reached or refused the request."""
+    """The backlog could not be reached or refused the request. status is the HTTP one, when there was an answer."""
+
+    def __init__(self, message: str, status: Optional[int] = None):
+        super().__init__(message)
+        self.status = status
 
 
 class Comment:

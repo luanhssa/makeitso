@@ -1,10 +1,13 @@
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from makeitso import task
 from makeitso.backlog import BacklogError
+from makeitso.backlog.github import GitHub
 from makeitso.store import ConflictError, NoTaskError, Store
 from tests.fake_github import FakeGitHub
 from tests.home import isolate_home
@@ -134,6 +137,32 @@ class SaveTest(StoreCase):
         self.gh.comments.clear()
         with self.assertRaisesRegex(ConflictError, "gone"):
             s.save(task.add_step(state, "x", [], None))
+
+
+class CommentStatusTest(StoreCase):
+    """A comment is gone only when GitHub answers 404, whatever the id in the URL."""
+
+    ID = "2404123456"
+
+    def gh_fails(self, stderr):
+        out = subprocess.CompletedProcess([], 1, stdout="", stderr=stderr)
+        return mock.patch("makeitso.backlog.github.subprocess.run", return_value=out)
+
+    def test_network_error_with_404_in_the_id_is_not_a_missing_comment(self):
+        with self.gh_fails("error connecting to api.github.com\n"):
+            with self.assertRaises(BacklogError) as caught:
+                GitHub("acme/game").get_comment("#12", self.ID)
+        self.assertIsNone(caught.exception.status)
+
+    def test_http_404_is_a_missing_comment(self):
+        with self.gh_fails("gh: Not Found (HTTP 404)\n"):
+            self.assertIsNone(GitHub("acme/game").get_comment("#12", self.ID))
+
+    def test_other_http_errors_propagate(self):
+        with self.gh_fails("gh: Bad credentials (HTTP 401)\n"):
+            with self.assertRaises(BacklogError) as caught:
+                GitHub("acme/game").get_comment("#12", self.ID)
+        self.assertEqual(caught.exception.status, 401)
 
 
 class IssueTest(StoreCase):
