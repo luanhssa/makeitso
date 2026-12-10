@@ -98,5 +98,25 @@ class Repo:
             return [line for line in out.splitlines() if line]
         raise GitError(f"base branch {base} not found")
 
+    def default_branch(self) -> str:
+        """The remote's default branch: origin/HEAD, else asked to the remote, else main or master if they exist."""
+        try:
+            return _git(self.root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").split("/", 1)[1]
+        except GitError:
+            pass  # a repo made with git init + remote add has no origin/HEAD
+        try:
+            for line in _git(self.root, "ls-remote", "--symref", "origin", "HEAD").splitlines():
+                if line.startswith("ref: refs/heads/"):
+                    return line[len("ref: refs/heads/"):].split("\t")[0]
+        except GitError:
+            pass
+        for ref in ("refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master"):
+            try:
+                _git(self.root, "rev-parse", "--verify", "--quiet", ref)
+            except GitError:
+                continue
+            return ref.rsplit("/", 1)[1]
+        return "main"
+
     def push(self, branch: str) -> None:
         _git(self.root, "push", "-u", "origin", branch)
