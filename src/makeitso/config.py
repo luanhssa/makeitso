@@ -3,15 +3,24 @@ from __future__ import annotations
 
 import json
 import os
-import shlex
+import re
 from pathlib import Path
 from typing import List, Optional, Tuple
 
+from makeitso import verify
 from makeitso.schema import validate
 
 CONFIG_PATH = Path(".claude") / "makeitso.json"
 SCHEMA_FILE = Path(__file__).resolve().parents[2] / "schema" / "config.schema.json"
-INTERPRETERS = {"bash", "sh", "python", "python3", "node", "pwsh"}
+# Flags that can come before the script: (alone, followed by a value). With any other flag (python -m, bash -c,
+# node --test) what comes next may not be a file, so it is not checked.
+_SH = (r"-[abefhiklmnprtuvxBCEHPT]+|--(norc|noprofile|posix|login)", r"-[abefhiklmnprtuvxBCEHPT]*[oO]")
+_PY = (r"-[bBdEiIOPqsSuvx]+|-[WX].+", r"-[WX]")
+INTERPRETERS = {
+    "bash": _SH, "sh": _SH, "python": _PY, "python3": _PY,
+    "node": (r"--(no-warnings|enable-source-maps)", r"(?!)"),
+    "pwsh": (r"(?i:-(NoProfile|NonInteractive|NoLogo|File))", r"(?i:-ExecutionPolicy)"),
+}
 
 
 def find_config(start: Path) -> Optional[Path]:
@@ -130,9 +139,7 @@ def _semantic(cfg: dict, root: Path) -> List[str]:
     for name in sorted({n for n in names if names.count(n) > 1}):
         errors.append(f"$.gates: duplicate gate '{name}'")
 
-    program = _program(cfg["verify"]["command"])
-    if ("/" in program or "\\" in program) and not (root / program).exists():
-        errors.append(f"$.verify.command: file not found: {program}")
+    errors += _command_errors(cfg["verify"]["command"], root)
 
     if "done" in cfg and not (root / cfg["done"]).is_file():
         errors.append(f"$.done: file not found: {cfg['done']}")
@@ -143,12 +150,33 @@ def _semantic(cfg: dict, root: Path) -> List[str]:
     return errors
 
 
-def _program(command: str) -> str:
-    """The file a command runs: "bash scripts/x.sh --q" -> "scripts/x.sh"."""
+def _command_errors(command: str, root: Path) -> List[str]:
+    if not command.strip():
+        return ["$.verify.command: must not be empty"]
     try:
-        parts = shlex.split(command, posix=os.name != "nt")
-    except ValueError:
-        return ""
-    if len(parts) > 1 and parts[0] in INTERPRETERS:
-        return parts[1]
-    return parts[0] if parts else ""
+        program = _program(verify.split(command))
+    except ValueError as exc:
+        return [f"$.verify.command: {exc}"]
+    op = verify.shell_operator(command)
+    if op:
+        return [f"$.verify.command: it runs without a shell, so '{op}' would be an argument; put the commands in a "
+                "script, or quote it if it is an argument"]
+    if ("/" in program or "\\" in program) and not (root / program).exists():
+        return [f"$.verify.command: file not found: {program}"]
+    return []
+
+
+def _program(parts: List[str]) -> str:
+    """The file a command runs: bash -e scripts/x.sh --q -> scripts/x.sh. Empty when it is not clear."""
+    if len(parts) < 2 or parts[0] not in INTERPRETERS:
+        return parts[0] if parts else ""
+    alone, with_value = INTERPRETERS[parts[0]]
+    words = iter(parts[1:])
+    for word in words:
+        if not word.startswith("-"):
+            return word
+        if re.fullmatch(with_value, word):
+            next(words, None)
+        elif not re.fullmatch(alone, word):
+            return ""
+    return ""

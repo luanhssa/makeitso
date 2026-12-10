@@ -91,6 +91,36 @@ class CheckTest(RepoCase):
         errors = self.write(self.cfg(verify={"command": "bash scripts/missing.sh --quick"}))
         self.assertEqual(errors, ["$.verify.command: file not found: scripts/missing.sh"])
 
+    def command_errors(self, command):
+        return self.write(self.cfg(verify={"command": command}))
+
+    def test_verify_script_after_flags(self):
+        missing = ["$.verify.command: file not found: scripts/missing.sh"]
+        for command in ("bash -e scripts/missing.sh", "bash -euo pipefail scripts/missing.sh --q",
+                        "python3 -I -W error scripts/missing.sh", 'bash "scripts/missing.sh"',
+                        "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/missing.sh"):
+            with self.subTest(command):
+                self.assertEqual(self.command_errors(command), missing)
+        for command in ("bash -e scripts/check.sh", "python -m pkg/x", "bash -c 'cd a/b'", "node --test a/**/*.js",
+                        "bash", "bash -e"):
+            with self.subTest(command):
+                self.assertEqual(self.command_errors(command), [])
+
+    def test_verify_shell_operators(self):
+        for command, op in (("make lint && make test", "&&"), ("make lint;make test", ";"), ("make | tee log", "|"),
+                            ("make || true", "||"), ("make > log", ">")):
+            with self.subTest(command):
+                errors = self.command_errors(command)
+                self.assertEqual(len(errors), 1)
+                self.assertIn(f"'{op}' would be an argument", errors[0])
+        for command in ("bash -c 'make lint && make test'", 'pytest -k "a|b"', r"find . -exec x {} \;"):
+            with self.subTest(command):
+                self.assertEqual(self.command_errors(command), [])
+
+    def test_verify_blank_or_broken(self):
+        self.assertEqual(self.command_errors("   "), ["$.verify.command: must not be empty"])
+        self.assertEqual(self.command_errors('make "x'), ["$.verify.command: No closing quotation"])
+
     def test_verify_plain_command_is_not_checked(self):
         self.assertEqual(self.write(self.cfg(verify={"command": "npm test"})), [])
 
