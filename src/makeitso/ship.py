@@ -160,27 +160,28 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
     ignored = path_matcher(cfg.get("ignore_dirty", []))
     dirty = [f for f in repo.dirty_files() if not ignored(f)]
 
+    # The PR body shows the state as it will be saved, skip of this ship included.
+    new_state, _ = phases.enter(state, "ship", head_tree) if state["phase"] != "ship" else (state, [])
+    new_state = task.change(new_state, lambda s: s["task"].__setitem__("branch", branch))
+
     ref = state["task"]["ref"]
     url = store.backlog.url(ref)
     repo.push(branch)
     pr = prs.find(branch)
     if pr is None:
         content = body if body is not None else default_body(state, lang)
-        sect = section(state, head_tree, gates, prs.repo, url, lang)
+        sect = section(new_state, head_tree, gates, prs.repo, url, lang)
         pr = prs.create(title or state["task"]["title"], branch, base, compose(content, sect))
         created = True
     else:
         content = body if body is not None else pr["body"]
-        sect = section(state, head_tree, gates, prs.repo, url, lang)
+        sect = section(new_state, head_tree, gates, prs.repo, url, lang)
         pr = prs.update(pr["number"], compose(content, sect), title)
         created = False
 
-    gaps = phases.missing(state, "ship", head_tree)
-    new_state, _ = phases.enter(state, "ship", head_tree) if state["phase"] != "ship" else (state, [])
-    new_state = task.change(new_state, lambda s: s["task"].__setitem__("branch", branch))
-    store.save(new_state)
+    store.save(new_state)  # only now: a push or PR that failed leaves the phase as it was
 
-    missing = [phases.describe(m) for m in gaps]
+    missing = [phases.describe(m) for m in phases.missing(state, "ship", head_tree)]
     if not phases.verify_current(state, head_tree):
         missing.insert(0, "verify green on the pushed code")
     missing += [f"gate {g['name']} ({g['why']})" for g in gates]

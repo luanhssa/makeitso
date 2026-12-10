@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from makeitso import forge, phases, ship, task
+from makeitso.backlog import BacklogError
 from makeitso.cli import main
 from makeitso.store import Store
 from tests.fake_github import REPO, FakeGitHub
@@ -194,6 +195,13 @@ class ShipCommandTest(unittest.TestCase):
         state = self.store.load()
         self.assertEqual((state["phase"], state["task"]["branch"]), ("ship", "feat/barra"))
         self.assertEqual(state["skips"][0]["to"], "ship")
+        self.assertIn("- Fases puladas: plano → entrega", pr["body"])
+
+    def test_failed_pr_keeps_the_state(self):
+        with mock.patch.object(self.prs, "create", side_effect=BacklogError("offline")):
+            self.assertEqual(self.cli("ship")[0], 4)
+        state = self.store.load()
+        self.assertEqual((state["phase"], state["skips"]), ("intake", []))
 
     def test_second_ship_updates_and_keeps_agent_text(self):
         body = self.root / "pr.md"
