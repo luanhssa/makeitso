@@ -153,7 +153,7 @@ def summary(state: dict, tree: Optional[str], lang: str = "en") -> List[str]:
     top = reached(state, tree)
     if top != PHASES[-1]:
         nxt = PHASES[PHASES.index(top) + 1]
-        gaps = missing(state, nxt, tree)
+        gaps = _gaps(state, nxt, tree)
         lines.append(x("s_next", phase=i18n.PHASE[lang][nxt],
                        missing=_join(lang, [describe_text(m, lang) for m in gaps])))
     else:

@@ -191,6 +191,14 @@ class StatusTest(unittest.TestCase):
         s = phases.record_review(task.resolve_finding(task.resolve_finding(s, 1), 2), TREE, "approved")
         self.assertEqual(phases.summary(s, TREE)[-1], "ready to ship")
 
+    def test_adopted_task_agrees_with_next(self):
+        s, _ = phases.enter(state(), "review", TREE)  # no brief, no plan: the skip waives them
+        self.assertEqual(phases.next_info(s, TREE)["missing"], ["verify green on the current code"])
+        self.assertEqual(phases.summary(s, TREE)[-1], "next phase: review, missing verify green on the current code")
+        s = task.add_step(s, "um", [], None)
+        self.assertEqual(phases.next_info(s, TREE)["missing"], ["steps open: 1"])
+        self.assertEqual(phases.summary(s, TREE)[-1], "next phase: verification, missing step 1")
+
     def test_several_gaps_and_done(self):
         s = phases.record_verify(all_done(), TREE, True)
         s = phases.record_review(s, OTHER, "approved")
