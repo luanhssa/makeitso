@@ -29,6 +29,7 @@ query($owner: String!, $name: String!, $number: Int!) {
 }
 """
 PAGE = 100
+HTTP_STATUS = re.compile(r"\(HTTP (\d{3})\)\s*$")  # how gh ends its error line: gh: Not Found (HTTP 404)
 
 
 def gh_api(method: str, path: str, body: Optional[dict] = None) -> Any:
@@ -46,8 +47,10 @@ def gh_api(method: str, path: str, body: Optional[dict] = None) -> Any:
     except subprocess.TimeoutExpired:
         raise BacklogError(f"gh api {path}: timed out") from None
     if out.returncode != 0:
-        msg = (out.stderr or out.stdout).strip().splitlines()
-        raise BacklogError(f"gh api {path}: {msg[-1] if msg else 'failed'}")
+        lines = (out.stderr or out.stdout).strip().splitlines()
+        msg = lines[-1] if lines else "failed"
+        status = HTTP_STATUS.search(msg)
+        raise BacklogError(f"gh api {path}: {msg}", int(status.group(1)) if status else None)
     return json.loads(out.stdout) if out.stdout.strip() else None
 
 
@@ -133,7 +136,7 @@ class GitHub(Backlog):
         try:
             c = self._api("GET", f"repos/{repo}/issues/comments/{comment_id}", None)
         except BacklogError as exc:
-            if "Not Found" in str(exc) or "404" in str(exc):
+            if exc.status == 404:
                 return None
             raise
         return Comment(str(c["id"]), c["body"])
