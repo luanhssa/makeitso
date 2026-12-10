@@ -10,8 +10,8 @@ from typing import Optional
 
 from makeitso.backlog import Backlog, BacklogError
 
-KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]+-\d+$")
-URL_RE = re.compile(r"^https?://[^/\s]+/(?:.*[/?&=])?(?P<key>[A-Za-z][A-Za-z0-9]+-\d+)(?:[/?&#].*)?$")
+KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]+-\d+$")
+URL_RE = re.compile(r"^https?://[^/\s]+/(?:.*[/?&=])?(?P<key>[A-Za-z][A-Za-z0-9_]+-\d+)(?:[/?&#].*)?$")
 
 
 class Jira(Backlog):

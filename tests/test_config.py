@@ -71,6 +71,12 @@ class CheckTest(RepoCase):
         good = {"type": "jira", "site": "acme.atlassian.net", "project": "APP"}
         self.assertEqual(self.write(self.cfg(backlog=good)), [])
 
+    def test_jira_project_key(self):
+        for key, ok in (("APP", True), ("MY_APP", True), ("A2", True), ("app", False), ("_APP", False), ("MY-APP", False)):
+            with self.subTest(key):
+                backlog = {"type": "jira", "site": "acme.atlassian.net", "project": key}
+                self.assertEqual(self.write(self.cfg(backlog=backlog)) == [], ok)
+
     def test_jira_transitions(self):
         good = {"type": "jira", "site": "acme.atlassian.net", "project": "APP",
                 "transitions": {"start": "In Progress", "ship": "In Review"}}
