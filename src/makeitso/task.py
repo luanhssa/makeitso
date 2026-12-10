@@ -85,6 +85,25 @@ def add_step(state: dict, title: str, files: List[str], check_filter: Optional[s
     return change(state, fn)
 
 
+def edit_step(state: dict, step_id: int, title: Optional[str] = None, files: Optional[List[str]] = None,
+              check_filter: Optional[str] = None) -> dict:
+    """Change what was given (None keeps it); an empty files or check_filter removes the field."""
+    def fn(s):
+        step = find(s["steps"], step_id, "step")
+        if title is not None:
+            step["title"] = title
+        for key, value in (("files", files), ("check", check_filter)):
+            if value:
+                step[key] = value
+            elif value is not None:
+                step.pop(key, None)
+    return change(state, fn)
+
+
+def remove_step(state: dict, step_id: int) -> dict:
+    return change(state, lambda s: s["steps"].remove(find(s["steps"], step_id, "step")))
+
+
 def mark_step(state: dict, step_id: int, done: bool) -> dict:
     return change(state, lambda s: find(s["steps"], step_id, "step").__setitem__("done", done))
 

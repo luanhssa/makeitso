@@ -137,6 +137,15 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--files", default="", help="comma separated")
     s.add_argument("--check", help="verify filter for this step")
     s.set_defaults(func=_step_add)
+    s = ss.add_parser("edit", help="change what is given, keep the rest")
+    s.add_argument("id", type=int)
+    s.add_argument("--title")
+    s.add_argument("--files", help="comma separated; empty removes them")
+    s.add_argument("--check", help="verify filter for this step; empty removes it")
+    s.set_defaults(func=_step_edit)
+    s = ss.add_parser("remove", help="drop a step that is no longer part of the plan")
+    s.add_argument("id", type=int)
+    s.set_defaults(func=lambda a: _change(a, lambda st: task.remove_step(st, a.id), f"step {a.id} removed"))
     for name, done in (("done", True), ("undo", False)):
         s = ss.add_parser(name)
         s.add_argument("id", type=int)
@@ -163,6 +172,9 @@ def _parser() -> argparse.ArgumentParser:
     s = bs.add_parser("close")
     s.add_argument("id", type=int)
     s.set_defaults(func=lambda a: _change(a, lambda st: task.close_bug(st, a.id), f"bug {a.id} closed"))
+
+    s = ts.add_parser("clear", help="detach this checkout from a delivered task (the state is kept)")
+    s.set_defaults(func=_task_clear)
 
     s = ts.add_parser("drop-local", help="discard a local change that could not be sent")
     s.set_defaults(func=_drop_local)
@@ -378,8 +390,24 @@ def _add(args, key: str, fn) -> int:
 
 
 def _step_add(args) -> int:
-    files = [f.strip() for f in args.files.split(",") if f.strip()]
-    return _add(args, "steps", lambda st: task.add_step(st, args.title, files, args.check))
+    return _add(args, "steps", lambda st: task.add_step(st, args.title, _file_list(args.files), args.check))
+
+
+def _step_edit(args) -> int:
+    if args.title is None and args.files is None and args.check is None:
+        raise _UsageError("nothing to change: pass --title, --files or --check")
+    files = None if args.files is None else _file_list(args.files)
+    return _change(args, lambda st: task.edit_step(st, args.id, args.title, files, args.check), f"step {args.id} changed")
+
+
+def _file_list(text: str) -> List[str]:
+    return [f.strip() for f in text.split(",") if f.strip()]
+
+
+def _task_clear(args) -> int:
+    ref = args.store_factory(Path.cwd()).clear()
+    print(f"cleared: this checkout has no current task; makeitso task start {ref} brings it back")
+    return OK
 
 
 def _hook(args) -> int:

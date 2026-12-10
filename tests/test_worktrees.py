@@ -94,6 +94,19 @@ class SharedStateTest(RepoCase):
         with self.assertRaises(NoTaskError):  # the main clone never started it
             self.jira_store(self.main).current()
 
+    def test_clear_is_for_one_checkout(self):
+        self.jira_store(self.main).start("APP-12", None, "Barra")
+        wt = self.jira_store(self.worktree("barra", "feat/APP-12-barra"))
+        self.jira_store(self.main).clear()  # started on main by /makeitso:refine
+        with self.assertRaises(NoTaskError):
+            self.jira_store(self.main).current()
+        self.assertEqual(wt.current(), "APP-12")
+        wt.clear()  # found by the branch name, and still on that branch
+        with self.assertRaises(NoTaskError):
+            wt.current()
+        self.assertFalse(wt.start("APP-12", None)[1])
+        self.assertEqual(wt.current(), "APP-12")
+
     def test_branch_key_wins_over_checkout_map(self):
         s = self.jira_store(self.main)
         s.start("APP-12", None, "Barra")

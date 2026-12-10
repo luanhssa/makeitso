@@ -97,6 +97,25 @@ class Store:
         self.ensure_dir()
         _write(self.dir / "checkouts.json", json.dumps(index, ensure_ascii=False, indent=1))
 
+    def clear(self) -> str:
+        """Detach this checkout from its current task, for one already delivered. Returns its ref.
+
+        The state stays where it is: start brings the task back. Other checkouts keep their own task.
+        """
+        ref = self.current()
+        if self._read_cache(ref).get("pending"):
+            self.load()  # send it now: start would read the issue over it
+            if self._read_cache(ref).get("pending"):
+                raise task.TaskError(f"{ref} has a local change not sent to the issue: try again online, "
+                                     "or discard it with makeitso task drop-local")
+        index = self._read_index()
+        index["checkouts"].pop(_path_id(self.root), None)
+        key = branch_key(configmod.branch(self.root))
+        if key and _ref_key(ref).upper() == key.upper():  # found by the branch name: it would be found again
+            index["repos"][self._repo_id()] = [r for r in index["repos"].get(self._repo_id(), []) if r != ref]
+        _write(self.dir / "checkouts.json", json.dumps(index, ensure_ascii=False, indent=1))
+        return ref
+
     def _read_index(self) -> dict:
         try:
             data = json.loads((self.dir / "checkouts.json").read_text(encoding="utf-8"))
