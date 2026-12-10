@@ -48,6 +48,11 @@ def find(start: Path) -> Optional[Tuple[Path, Path]]:
     return None
 
 
+def in_repo(start: Path) -> bool:
+    here = start.resolve()
+    return any((folder / ".git").exists() for folder in [here, *here.parents])
+
+
 def git_dir(root: Path) -> Optional[Path]:
     """The checkout's git folder: root/.git, or the folder a worktree's .git file points to."""
     dot = root / ".git"
