@@ -36,9 +36,9 @@ def validate(value: Any, schema: dict, path: str = "$") -> List[str]:
     if unknown:
         raise SchemaError(f"{path}: unsupported keywords {sorted(unknown)}")
 
-    if "const" in schema and value != schema["const"]:
+    if "const" in schema and not _same(value, schema["const"]):
         return [f"{path}: must be {_show(schema['const'])}"]
-    if "enum" in schema and value not in schema["enum"]:
+    if "enum" in schema and not any(_same(value, v) for v in schema["enum"]):
         return [f"{path}: must be one of {', '.join(map(str, schema['enum']))}"]
     if "type" in schema:
         names = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
@@ -76,6 +76,11 @@ def validate(value: Any, schema: dict, path: str = "$") -> List[str]:
     if TYPES["number"](value) and "minimum" in schema and value < schema["minimum"]:
         errors.append(f"{path}: must be >= {schema['minimum']}")
     return errors
+
+
+def _same(a: Any, b: Any) -> bool:
+    """Equal as JSON values: Python says True == 1, JSON does not."""
+    return a == b and isinstance(a, bool) == isinstance(b, bool)
 
 
 def _show(v: Any) -> str:
