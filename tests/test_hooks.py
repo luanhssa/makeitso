@@ -10,6 +10,7 @@ from pathlib import Path
 from makeitso import hooks, phases, task, verify
 from makeitso.store import Store
 from tests.fake_github import FakeGitHub
+from tests.home import isolate_home
 
 ROOT = Path(__file__).resolve().parents[1]
 TREE = "a" * 40
@@ -22,6 +23,7 @@ class HookCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        self.home = isolate_home(self)
         (self.root / ".git").mkdir()  # find_config stops at the repo root
         (self.root / ".claude").mkdir()
         (self.root / ".claude" / "makeitso.json").write_text(json.dumps(CONFIG), encoding="utf-8")
@@ -83,11 +85,11 @@ class PostToolUseTest(HookCase):
     def test_marks_are_pruned(self):
         for i in range(hooks.KEEP_MARKS + 3):
             self.hook("post-tool-use", session=f"s{i}", tool_name="Bash")
-        self.assertEqual(len(list((self.root / ".makeitso" / "sessions").iterdir())), hooks.KEEP_MARKS)
+        self.assertEqual(len(list((self.home / "sessions").iterdir())), hooks.KEEP_MARKS)
 
     def test_odd_session_id_is_not_a_path(self):
         self.assertIsNotNone(self.hook("post-tool-use", session="../x", tool_name="Bash"))
-        self.assertFalse((self.root / ".makeitso" / "sessions").exists())
+        self.assertFalse((self.home / "sessions").exists())
 
 
 class StopTest(HookCase):
@@ -195,6 +197,7 @@ class GateTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        isolate_home(self)
         (self.root / ".git").mkdir()
         (self.root / "sub").mkdir()
 
@@ -223,6 +226,17 @@ class GateTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as above:
             out = self.gate("session-start", {"cwd": str(self.root / "sub")}, above)
         self.assertIn("no current task", json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"])
+
+    def test_worktree_uses_main_clone_config(self):
+        self.opt_in()
+        gitdir = self.root / ".git" / "worktrees" / "wt"
+        gitdir.mkdir(parents=True)
+        with tempfile.TemporaryDirectory() as wt:
+            (Path(wt) / ".git").write_text(f"gitdir: {gitdir.as_posix()}\n", encoding="utf-8")
+            out = self.gate("session-start", {"cwd": wt}, wt)
+            self.assertIn("no current task", out.stdout)
+            (Path(wt) / ".git").write_text("gitdir: /elsewhere/.git/worktrees/wt\n", encoding="utf-8")
+            self.assertEqual(self.gate("session-start", {"cwd": wt}, wt).stdout, "")
 
     def test_outside_any_repo_ends(self):
         # No .git up to the filesystem or drive root (C: on Windows) must not loop forever.

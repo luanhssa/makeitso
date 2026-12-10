@@ -29,11 +29,15 @@ RULES = (
 def run(event: str, payload: dict, tree_fn: Callable[[Path], Optional[str]] = git.tree_or_none) -> Optional[dict]:
     """Return the JSON Claude Code expects on stdout, or None for no output."""
     cwd = Path(payload.get("cwd") or ".")
-    path = config.find_config(cwd)
-    if path is None:
+    found = config.find(cwd)
+    if found is None:
         return None
-    root = config.repo_root(path)
-    store = Store(root, backlog=None)  # cache only
+    path, root = found
+    try:
+        cfg = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        cfg = {}
+    store = Store(root, backlog=None, config=cfg if isinstance(cfg, dict) else {})  # cache only
     if event == "session-start":
         _mark_session(store, payload)
         return _context("SessionStart", store, tree_fn)

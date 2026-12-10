@@ -11,6 +11,7 @@ from makeitso.backlog.jira import Jira
 from makeitso.cli import FAIL, OK, main
 from makeitso.store import NoTaskError, Store
 from tests.test_ship import FakePRs, FakeRepo
+from tests.home import isolate_home
 
 SITE = "acme.atlassian.net"
 TRANSITIONS = {"start": "In Progress", "ship": "In Review"}
@@ -65,6 +66,7 @@ class LocalStoreTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        self.home = isolate_home(self)
 
     def store(self):
         return Store(self.root, jira(TRANSITIONS))
@@ -72,7 +74,8 @@ class LocalStoreTest(unittest.TestCase):
     def test_start_needs_title(self):
         with self.assertRaises(task.TaskError):
             self.store().start("APP-12", "low")
-        self.assertFalse((self.root / ".makeitso" / "current").exists())
+        with self.assertRaises(NoTaskError):
+            self.store().current()
 
     def test_start_save_load_resume(self):
         state, created = self.store().start("app-12", "low", "Barra de vida")
@@ -84,7 +87,7 @@ class LocalStoreTest(unittest.TestCase):
         self.assertFalse(created)
         self.assertEqual(state["task"]["risk"], "high")
         self.assertEqual(len(state["steps"]), 1)
-        cache = json.loads((self.root / ".makeitso" / "APP-12" / "cache.json").read_text(encoding="utf-8"))
+        cache = json.loads((self.home / "jira" / SITE / "APP-12" / "cache.json").read_text(encoding="utf-8"))
         self.assertIsNone(cache["comment_id"])
         self.assertFalse(cache["pending"])
 
@@ -104,6 +107,7 @@ class ShipTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        isolate_home(self)
         cfg = {"version": 1, "backlog": {"type": "jira", "site": SITE, "project": "APP",
                                          "transitions": TRANSITIONS},
                "base_branch": "main", "verify": {"command": "bash check.sh"}, "language": "pt-BR"}
@@ -132,6 +136,7 @@ class CliTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
+        isolate_home(self)
         self.factory = lambda _cwd: Store(root, jira(TRANSITIONS))
 
     def cli(self, *args):

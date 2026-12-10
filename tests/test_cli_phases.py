@@ -9,6 +9,7 @@ from unittest import mock
 from makeitso.cli import main
 from makeitso.store import Store
 from tests.fake_github import FakeGitHub
+from tests.home import isolate_home
 from tests.gitrepo import GitRepoCase
 
 CHECK = """import sys, os
@@ -22,6 +23,7 @@ sys.exit(1 if os.path.exists("flags/fail") else 0)
 class PhaseCommandsTest(GitRepoCase):
     def setUp(self):
         super().setUp()
+        self.home = isolate_home(self)
         env = mock.patch.dict(os.environ)
         env.start()
         self.addCleanup(env.stop)
@@ -51,7 +53,7 @@ class PhaseCommandsTest(GitRepoCase):
         self.assertRegex(out, r"^verify: pass, recorded for tree [0-9a-f]{7}; full log: ")
         self.assertNotIn("line 59", out)
         self.assertEqual(self.next()["reached"], "review")
-        log = next((self.repo / ".makeitso").glob("*/verify.log")).read_text(encoding="utf-8")
+        log = next(self.home.glob("github/*/*/*/verify.log")).read_text(encoding="utf-8")
         self.assertIn("line 59", log)
 
     def test_green_verify_is_reused_for_the_same_code(self):
@@ -89,7 +91,7 @@ class PhaseCommandsTest(GitRepoCase):
     def test_filtered_verify_is_not_recorded(self):
         code, out, _ = self.cli("verify", "player")
         self.assertEqual(code, 0)
-        self.assertIn("checking player", (self.repo / ".makeitso").glob("*/verify.log").__next__().read_text())
+        self.assertIn("checking player", self.home.glob("github/*/*/*/verify.log").__next__().read_text())
         self.assertIn("filtered run, not recorded", out)
         self.assertNotIn("verify", json.loads(self.cli("show")[1]))
 

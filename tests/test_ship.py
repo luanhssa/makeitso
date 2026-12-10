@@ -11,6 +11,7 @@ from makeitso import forge, phases, ship, task
 from makeitso.cli import main
 from makeitso.store import Store
 from tests.fake_github import REPO, FakeGitHub
+from tests.home import isolate_home
 
 HEAD = "a" * 40
 CFG = {"version": 1, "backlog": {"type": "github"}, "base_branch": "main",
@@ -152,6 +153,7 @@ class ShipCommandTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        isolate_home(self)
         env = mock.patch.dict(os.environ)
         env.start()
         self.addCleanup(env.stop)

@@ -7,6 +7,7 @@ from makeitso import task
 from makeitso.backlog import BacklogError
 from makeitso.store import ConflictError, NoTaskError, Store
 from tests.fake_github import FakeGitHub
+from tests.home import isolate_home
 
 
 class StoreCase(unittest.TestCase):
@@ -14,14 +15,18 @@ class StoreCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        self.home = isolate_home(self)
         self.gh = FakeGitHub()
         self.gh.add_issue(12, "Barra de vida", "Ver #7 e acme/engine#3.", parent=10, children=[13])
         self.gh.add_issue(10, "Épico HUD")
         self.gh.add_issue(13, "Cor da barra")
         self.gh.add_issue(7, "Antiga")
 
-    def store(self, root=None):
-        return Store(root or self.root, self.gh.adapter())
+    def store(self, root=None, home=None):
+        return Store(root or self.root, self.gh.adapter(), home_dir=home)
+
+    def other_machine(self):
+        return self.store(Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp()))
 
     def state_comments(self):
         return [c for c in self.gh.comments.values() if task.is_state_comment(c["body"])]
@@ -33,8 +38,9 @@ class StartTest(StoreCase):
         self.assertTrue(created)
         self.assertEqual(state["task"], {"ref": "acme/game#12", "title": "Barra de vida", "risk": "low"})
         self.assertEqual(len(self.state_comments()), 1)
-        self.assertEqual((self.root / ".makeitso" / "current").read_text(encoding="utf-8"), "acme/game#12\n")
-        self.assertEqual((self.root / ".makeitso" / ".gitignore").read_text(encoding="utf-8"), "*\n")
+        self.assertEqual(self.store().current(), "acme/game#12")
+        self.assertTrue((self.home / "github" / "acme" / "game" / "12" / "cache.json").is_file())
+        self.assertFalse((self.root / ".makeitso").exists())
 
     def test_start_resumes_on_other_machine(self):
         self.store().start("12", None)
@@ -46,7 +52,7 @@ class StartTest(StoreCase):
 
     def test_resume_with_new_risk_writes_it(self):
         self.store().start("#12", "low")
-        state, _ = self.store(Path(tempfile.mkdtemp())).start("#12", "high")
+        state, _ = self.other_machine().start("#12", "high")
         self.assertEqual(state["task"]["risk"], "high")
         self.assertIn("risk: high", self.state_comments()[0]["body"])
 
@@ -54,7 +60,7 @@ class StartTest(StoreCase):
         for i in range(150):
             self.gh.add_comment(12, f"comment {i}")
         self.store().start("#12", None)
-        state, created = self.store(Path(tempfile.mkdtemp())).start("#12", None)
+        state, created = self.other_machine().start("#12", None)
         self.assertFalse(created)
 
     def test_no_current_task(self):
@@ -73,7 +79,7 @@ class SaveTest(StoreCase):
     def test_other_machine_sees_change(self):
         a = self.store()
         a.start("#12", None)
-        b = self.store(Path(tempfile.mkdtemp()))
+        b = self.other_machine()
         b.start("#12", None)
         b.save(task.add_step(b.load(), "de b", [], None))
         self.assertEqual(a.load()["steps"][0]["title"], "de b")
@@ -82,7 +88,7 @@ class SaveTest(StoreCase):
         a = self.store()
         a.start("#12", None)
         stale = a.load()
-        b = self.store(Path(tempfile.mkdtemp()))
+        b = self.other_machine()
         b.start("#12", None)
         b.save(task.add_step(b.load(), "de b", [], None))
         with self.assertRaises(ConflictError):
@@ -94,7 +100,7 @@ class SaveTest(StoreCase):
         a = self.store()
         a.start("#12", None)
         stale = a.load()
-        b = self.store(Path(tempfile.mkdtemp()))
+        b = self.other_machine()
         b.start("#12", None)
         b.save(task.add_step(b.load(), "de b", [], None))
         with self.assertRaises(ConflictError):
@@ -112,7 +118,7 @@ class SaveTest(StoreCase):
         self.gh.down = False
         s.load()
         self.assertIn("offline", self.state_comments()[0]["body"])
-        cache = json.loads(next((self.root / ".makeitso").glob("*/cache.json")).read_text(encoding="utf-8"))
+        cache = json.loads(next(self.home.glob("github/*/*/*/cache.json")).read_text(encoding="utf-8"))
         self.assertFalse(cache["pending"])
 
     def test_unchanged_save_does_not_write(self):
