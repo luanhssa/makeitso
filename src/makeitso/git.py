@@ -98,6 +98,16 @@ def tree_or_none(root: Path, ignore_dirty: Sequence[str] = ()) -> Optional[str]:
         return None
 
 
+def base_tree(root: Path, base: Optional[str] = None) -> Optional[str]:
+    """Tree of the commit where the branch left base (default: the remote's default branch). Never uses the network."""
+    repo = Repo(root)
+    try:
+        base = base or repo.default_branch(ask_remote=False)
+        return _git(root, "rev-parse", repo.merge_base(base) + "^{tree}")
+    except (GitError, OSError):
+        return None
+
+
 class Repo:
     """Git commands ship needs. Tests replace it with a fake."""
 
@@ -132,14 +142,24 @@ class Repo:
             return [line for line in out.splitlines() if line]
         raise GitError(f"base branch {base} not found")
 
-    def default_branch(self) -> str:
+    def merge_base(self, base: str) -> str:
+        """Commit where this branch left base (origin/base when it exists)."""
+        for ref in (f"origin/{base}", base):
+            try:
+                return _git(self.root, "merge-base", ref, "HEAD")
+            except GitError:
+                continue
+        raise GitError(f"base branch {base} not found")
+
+    def default_branch(self, ask_remote: bool = True) -> str:
         """The remote's default branch: origin/HEAD, else asked to the remote, else main or master if they exist."""
         try:
             return _git(self.root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").split("/", 1)[1]
         except GitError:
             pass  # a repo made with git init + remote add has no origin/HEAD
         try:
-            for line in _git(self.root, "ls-remote", "--symref", "origin", "HEAD").splitlines():
+            out = _git(self.root, "ls-remote", "--symref", "origin", "HEAD") if ask_remote else ""
+            for line in out.splitlines():
                 if line.startswith("ref: refs/heads/"):
                     return line[len("ref: refs/heads/"):].split("\t")[0]
         except GitError:

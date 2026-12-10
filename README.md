@@ -153,8 +153,8 @@ it there are no reminders, and the `makeitso` command still works. They read onl
 - **SessionStart**: the current task, the phase the evidence reaches, what the next one lacks, and the rules.
 - **PostToolUse**: the same context once, after the first Bash call inside the repo, for sessions that started in
   a parent folder (several clones, worktrees below it). Hooks find the repo from the session's current folder.
-- **Stop**: once, if the code changed after the last `makeitso verify`, if steps are done and verify never ran,
-  or if implementation stopped with steps still open.
+- **Stop**: once, if the last `makeitso verify` failed, if the code changed after it, if steps are done (or, on low
+  risk without steps, the code changed) and verify never ran, or if implementation stopped with steps still open.
 - **PreToolUse**: the first `gh pr create` of a session is turned back with a pointer to `makeitso ship`;
   running it again goes through.
 
