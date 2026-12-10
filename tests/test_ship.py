@@ -219,7 +219,8 @@ class ShipCommandTest(unittest.TestCase):
 
     def test_ready_ship_has_nothing_missing(self):
         self.repo.changed = ["game/player.gd"]
-        s = phases.record_verify(self.store.load(), HEAD, True)
+        s = task.add_step(task.set_brief(self.store.load(), "Mostrar a vida", [], []), "um", [], None)
+        s = phases.record_verify(task.mark_step(s, 1, True), HEAD, True)
         self.store.save(phases.record_review(s, HEAD, "approved"))
         report = json.loads(self.cli("ship")[1])
         self.assertEqual(report["missing"], [])

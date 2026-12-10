@@ -171,10 +171,11 @@ def _check_text(lang: str, rec: Optional[dict], tree: Optional[str], key: str, g
 # --- changes -------------------------------------------------------------------
 
 def enter(state: dict, phase: str, tree: Optional[str]) -> Tuple[dict, List[Missing]]:
-    """Move to `phase`. Going forward without the conditions records a skip."""
+    """Move to `phase`. Going forward without its conditions, or those of a phase jumped over, records a skip."""
     if phase not in PHASES:
         raise task.TaskError(f"no phase {phase}")
-    gaps = missing(state, phase, tree) if PHASES.index(phase) > PHASES.index(state["phase"]) else []
+    path = PHASES[PHASES.index(state["phase"]) + 1:PHASES.index(phase) + 1]  # empty when going back
+    gaps = [m for step in path for m in missing(state, step, tree)]
 
     def fn(s):
         if gaps:
