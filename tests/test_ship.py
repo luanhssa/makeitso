@@ -29,6 +29,9 @@ class FakeRepo:
     def head_tree(self):
         return HEAD
 
+    def default_branch(self):
+        return "develop"
+
     def dirty_files(self):
         return self._dirty
 
@@ -231,6 +234,13 @@ class ShipCommandTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("ship runs from the task branch", err)
         self.assertEqual(self.repo.pushed, [])
+
+    def test_base_defaults_to_the_remote_default_branch(self):
+        del self.cfg["base_branch"]
+        self.cli("ship")
+        self.assertEqual(self.prs.prs[100]["base"], "develop")
+        self.repo._branch = "develop"
+        self.assertIn("not develop", self.cli("ship")[2])
 
     def test_gate_command(self):
         code, _, err = self.cli("task", "gate", "nope", "pass")

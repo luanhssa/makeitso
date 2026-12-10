@@ -58,6 +58,32 @@ class RemoteRefTest(GitRepoCase):
             self.assertIsNone(mgit.remote_ref_with(Path(tmp), ".claude/makeitso.json"))
 
 
+class DefaultBranchTest(GitRepoCase):
+    def commit(self, root):
+        git(root, "add", "-A")
+        git(root, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "x")
+
+    def test_origin_head(self):
+        git(self.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/release/next")
+        self.assertEqual(mgit.Repo(self.repo).default_branch(), "release/next")
+
+    def test_asks_the_remote_without_origin_head(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            remote = Path(tmp)
+            git(remote, "init", "-q")
+            git(remote, "symbolic-ref", "HEAD", "refs/heads/develop")
+            (remote / "a.txt").write_text("a", encoding="utf-8")
+            self.commit(remote)
+            git(self.repo, "remote", "add", "origin", str(remote))
+            self.assertEqual(mgit.Repo(self.repo).default_branch(), "develop")
+
+    def test_falls_back_to_main_or_master(self):
+        self.assertEqual(mgit.Repo(self.repo).default_branch(), "main")  # no commit, no remote
+        git(self.repo, "symbolic-ref", "HEAD", "refs/heads/master")
+        self.commit(self.repo)
+        self.assertEqual(mgit.Repo(self.repo).default_branch(), "master")
+
+
 class DirtyFilesTest(GitRepoCase):
     def test_tracked_changes_only(self):
         self.write("b.txt", "b\n")

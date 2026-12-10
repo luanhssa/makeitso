@@ -150,7 +150,7 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
     """Push, open or update the PR, move the task to ship. Returns a report for the agent."""
     cfg = store.config
     lang = i18n.language(cfg)
-    base = cfg.get("base_branch", "main")
+    base = cfg.get("base_branch") or repo.default_branch()
     state = store.load()
     branch = repo.branch()
     if branch in ("HEAD", base):
