@@ -23,6 +23,8 @@ import hashlib
 import json
 import os
 import re
+import tempfile
+import time
 from pathlib import Path
 from typing import List, Optional, Tuple
 
@@ -320,11 +322,35 @@ def _hash(body: Optional[str]) -> Optional[str]:
 
 
 def _write(path: Path, text: str) -> None:
-    """Write through a temp file so a crash never leaves half a file."""
+    """Write through a temp file so a crash never leaves half a file.
+
+    Its name is unique: hooks and agents write the same file at the same time.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    tmp = tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=str(path.parent), prefix=path.name + ".",
+                                      suffix=".tmp", delete=False)
+    try:
+        with tmp:
+            tmp.write(text)
+        _replace(tmp.name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp.name)
+        except OSError:
+            pass
+        raise
+
+
+def _replace(src: str, dest: Path) -> None:
+    """os.replace, trying again for a moment: Windows refuses while another process has dest open."""
+    for wait in (0.01, 0.02, 0.05, 0.1, 0.2, None):
+        try:
+            os.replace(src, dest)
+            return
+        except PermissionError:
+            if os.name != "nt" or wait is None:
+                raise
+            time.sleep(wait)
 
 
 def _warn(msg: str) -> None:

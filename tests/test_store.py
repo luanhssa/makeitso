@@ -2,13 +2,14 @@ import json
 import subprocess
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
 from makeitso import task
 from makeitso.backlog import BacklogError
 from makeitso.backlog.github import GitHub
-from makeitso.store import ConflictError, NoTaskError, Store
+from makeitso.store import ConflictError, NoTaskError, Store, _write
 from tests.fake_github import FakeGitHub
 from tests.home import isolate_home
 
@@ -163,6 +164,28 @@ class CommentStatusTest(StoreCase):
             with self.assertRaises(BacklogError) as caught:
                 GitHub("acme/game").get_comment("#12", self.ID)
         self.assertEqual(caught.exception.status, 401)
+
+
+class WriteTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "sub" / "cache.json"
+
+    def test_writers_at_the_same_time(self):
+        texts = [str(i) * 5000 for i in range(8)]
+        with ThreadPoolExecutor(8) as pool:
+            for done in [pool.submit(_write, self.path, t) for t in texts * 10]:
+                done.result()
+        self.assertIn(self.path.read_text(encoding="utf-8"), texts)
+        self.assertEqual([f.name for f in self.path.parent.iterdir()], ["cache.json"])
+
+    def test_failure_keeps_the_old_file_and_no_temp(self):
+        _write(self.path, "old")
+        with mock.patch("makeitso.store.os.replace", side_effect=OSError("disk")), self.assertRaises(OSError):
+            _write(self.path, "new")
+        self.assertEqual(self.path.read_text(encoding="utf-8"), "old")
+        self.assertEqual([f.name for f in self.path.parent.iterdir()], ["cache.json"])
 
 
 class IssueTest(StoreCase):
