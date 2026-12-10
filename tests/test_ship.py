@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from makeitso import forge, phases, ship, task
+from makeitso import forge, globs, phases, ship, task
 from makeitso.backlog import BacklogError
 from makeitso.cli import main
 from makeitso.store import Store
@@ -66,7 +66,7 @@ class FakePRs:
 
 class GlobTest(unittest.TestCase):
     def test_patterns(self):
-        r = ship.glob_regex
+        r = globs.glob_regex
         self.assertTrue(r("game/assets/**").match("game/assets/a/b.png"))
         self.assertFalse(r("game/assets/**").match("game/assetsx/b.png"))
         self.assertTrue(r("**/*.gd").match("player.gd"))

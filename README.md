@@ -90,7 +90,8 @@ the style guide, the check commands, where the design and publishing documents l
 - `/makeitso:mkt` prepares the store page, the launch checklist and the promotion material; it never publishes
   or pays on the user's behalf.
 
-Gate `paths` and `ignore_dirty` take globs (`**` for any folders); in `paths`, a leading `!` excludes. `ignore_dirty` lists tracked files that tools rewrite on every build, so `ship` does not warn about them.
+Gate `paths` and `ignore_dirty` take globs (`**` for any folders); in `paths`, a leading `!` excludes. `ignore_dirty` lists tracked files that tools rewrite on every build:
+uncommitted changes to them do not make verify, review or gates stale, and `ship` does not warn about them.
 
 Full example: [examples/makeitso.json](examples/makeitso.json). Schema: [schema/config.schema.json](schema/config.schema.json).
 
@@ -125,7 +126,8 @@ Low risk skips the brief and plan conditions. Any edit to the code makes verify 
 | ship | review approved on the current code, no open findings |
 
 "Current code" is the git tree of the working copy, so committing what was verified keeps it valid and any
-edit makes it stale.
+edit makes it stale. If the verify command itself writes files (a formatter, a lockfile), the result is recorded for
+the code it left, with a warning.
 
 ```
 makeitso next              # phase the evidence reaches, and what the next one lacks

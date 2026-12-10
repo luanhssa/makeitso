@@ -10,7 +10,7 @@ from makeitso.cli import main
 from makeitso.store import Store
 from tests.fake_github import FakeGitHub
 from tests.home import isolate_home
-from tests.gitrepo import GitRepoCase
+from tests.gitrepo import GitRepoCase, git
 
 CHECK = """import sys, os
 print("checking", *sys.argv[1:])
@@ -87,6 +87,23 @@ class PhaseCommandsTest(GitRepoCase):
         self.assertEqual(err, "")
         _, _, err = self.cli("verify")
         self.assertIn("warning: verify failed 2 times in a row", err)
+
+    def test_verify_that_writes_files_is_recorded_for_what_it_left(self):
+        self.write("check.py", "open('a.txt', 'w').write('formatted')\n")
+        code, out, err = self.cli("verify")
+        self.assertEqual((code, out[:13]), (0, "verify: pass,"))
+        self.assertIn("warning: files changed while verify ran (a.txt)", err)
+        self.assertEqual(self.next()["reached"], "review")
+        self.assertIn("already recorded", self.cli("verify")[1])
+
+    def test_ignore_dirty_keeps_verify_current(self):
+        git(self.repo, "add", "-A")
+        self.cfg["ignore_dirty"] = ["*.txt"]
+        self.cli("verify")
+        self.write("a.txt", "rewritten by a tool\n")
+        self.assertEqual(self.next()["reached"], "review")
+        self.write("check.py", CHECK + "# edit\n")
+        self.assertEqual(self.next()["reached"], "verify")
 
     def test_filtered_verify_is_not_recorded(self):
         code, out, _ = self.cli("verify", "player")

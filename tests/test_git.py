@@ -29,6 +29,31 @@ class TreeTest(GitRepoCase):
         self.write("build/out.bin", "x")
         self.assertEqual(mgit.tree(self.repo), t0)
 
+    def commit(self):
+        git(self.repo, "add", "-A")
+        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+            "commit", "-q", "-m", "x")
+
+    def test_ignore_dirty_keeps_the_hash(self):
+        self.write("art/hp.png.import", "1\n")
+        self.write("art/keep.import", "1\n")
+        self.commit()
+        ignore = ["**/*.import", "!art/keep.import"]
+        head = mgit.Repo(self.repo).head_tree()
+        self.write("art/hp.png.import", "2\n")
+        self.assertEqual(mgit.tree(self.repo, ignore), head)
+        self.assertNotEqual(mgit.tree(self.repo), head)
+        (self.repo / "art/hp.png.import").unlink()
+        self.assertEqual(mgit.tree(self.repo, ignore), head)
+        self.write("art/keep.import", "2\n")
+        self.assertNotEqual(mgit.tree(self.repo, ignore), head)
+
+    def test_ignore_dirty_is_for_tracked_files(self):
+        self.commit()
+        head = mgit.tree(self.repo, ["*.import"])
+        self.write("new.import", "1\n")
+        self.assertNotEqual(mgit.tree(self.repo, ["*.import"]), head)
+
     def test_real_index_untouched(self):
         mgit.tree(self.repo)
         self.assertEqual(git(self.repo, "status", "--porcelain"), "?? a.txt")
