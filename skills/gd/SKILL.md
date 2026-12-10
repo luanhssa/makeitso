@@ -34,10 +34,11 @@ Input: `$ARGUMENTS`. Empty: show the state of the current phase and propose the 
 4. **Order**: which story goes first and why (the one that lowers risk the most).
 
 On GitHub: `gh issue create`, then link the child with
-`gh api repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<numeric id of the child>`. Do not create
-tasks: that is `/makeitso:refine`.
+`gh api repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<numeric id of the child>`.
+On Jira (`backlog.type` is `jira` in `.claude/makeitso.json`): create the issue with the Atlassian MCP, in the
+project of `backlog.project`, with the epic as its parent. Do not create tasks: that is `/makeitso:refine`.
 
 ## Hand-off
 
 End, in Portuguese, with what changed in the design document, the issues created (links), the assumptions made
-and the next command (`/makeitso:refine #<story>`).
+and the next command (`/makeitso:refine <story>`).

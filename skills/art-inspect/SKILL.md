@@ -12,7 +12,7 @@ file in `roles.art-inspect` of `.claude/makeitso.json`: which paths are visual, 
 where they write their images. The project's rules win over this skill.
 
 Input: `$ARGUMENTS`. Empty: everything visual in the branch diff,
-`git diff --name-only $(git merge-base origin/<base> HEAD)`, split into assets (images, frames) and screens
+`git diff --name-only $(git merge-base origin/<base> HEAD)` (with no remote, `git merge-base <base> HEAD`), split into assets (images, frames) and screens
 (scenes, layouts, themes, fonts, interface icons). The `paths` of the gates whose `role` is `art-inspect` say
 what counts as visual.
 

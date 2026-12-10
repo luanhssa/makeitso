@@ -101,6 +101,20 @@ class ReferencesTest(unittest.TestCase):
         self.assertEqual(check_command("makeitso task step list"), "list")
         self.assertIsNone(check_command("makeitso task step add \"x\" --files a"))
 
+    def test_merge_base_has_a_local_fallback(self):
+        for path in documents():
+            text = path.read_text(encoding="utf-8")
+            if "git merge-base origin/<base>" in text:
+                with self.subTest(path.relative_to(ROOT).as_posix()):
+                    self.assertIn("`git merge-base <base> HEAD`", text)
+
+    def test_issue_commands_mention_jira(self):
+        for path in documents():
+            text = path.read_text(encoding="utf-8")
+            if re.search(r"gh issue (create|comment)", text):
+                with self.subTest(path.relative_to(ROOT).as_posix()):
+                    self.assertIn("Atlassian MCP", " ".join(text.split()))
+
     def test_plugin_names_exist(self):
         names = {p.parent.name for p in SKILLS} | {p.stem for p in AGENTS}
         for path in documents():
