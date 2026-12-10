@@ -35,7 +35,8 @@ and the rules; hooks remind the agent at the right moments; skills are left for 
 /plugin install makeitso@makeitso
 ```
 
-Needs Python 3.9 or newer as `python3`, `python` or `py -3`. Set `MAKEITSO_PYTHON` to pick another one.
+Needs Python 3.9 or newer as `python3`, `python` or `py -3`. Set `MAKEITSO_PYTHON` to pick another one: a path
+(spaces are fine) or a command such as `py -3`.
 
 ## Project config
 
@@ -146,7 +147,8 @@ local copy, until `makeitso task drop-local` discards it.
 ## Reminders
 
 The plugin's hooks never block for good. Each reminder is given once per session and situation, then the agent
-goes on. They read only the local cache, and a repo without `.claude/makeitso.json` costs one quick bash check.
+goes on. On Windows they run in Git Bash, which Claude Code uses when Git for Windows is installed; without
+it there are no reminders, and the `makeitso` command still works. They read only the local cache, and a repo without `.claude/makeitso.json` costs one quick bash check.
 
 - **SessionStart**: the current task, the phase the evidence reaches, what the next one lacks, and the rules.
 - **PostToolUse**: the same context once, after the first Bash call inside the repo, for sessions that started in
