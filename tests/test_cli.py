@@ -84,12 +84,14 @@ class TaskCommandsTest(unittest.TestCase):
 
         from makeitso.store import Store
         from tests.fake_github import FakeGitHub
+        from tests.home import isolate_home
 
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.gh = FakeGitHub()
         self.gh.add_issue(12, "Barra de vida")
         root = Path(tmp.name)
+        isolate_home(self)
         self.factory = lambda _start: Store(root, self.gh.adapter())
         env = mock.patch.dict(os.environ)
         env.start()

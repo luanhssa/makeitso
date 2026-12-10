@@ -13,8 +13,17 @@ if [[ "$input" =~ \"cwd\"[[:space:]]*:[[:space:]]*\"([^\"]*)\" ]]; then
 fi
 [ -n "$dir" ] && [ -d "$dir" ] || dir="$PWD"
 
-# Only repos that opted in with .claude/makeitso.json (search up to the repo root).
+# Only repos that opted in with .claude/makeitso.json (search up to the repo root). A worktree
+# without its own config uses the main clone's: its .git file points into <main>/.git/worktrees/.
 while [ ! -f "$dir/.claude/makeitso.json" ]; do
+  if [ -f "$dir/.git" ]; then
+    line="$(head -n 1 "$dir/.git")"
+    gitdir="${line#gitdir: }"
+    main="${gitdir%/.git/worktrees/*}"
+    if [ "$main" != "$gitdir" ] && [ -f "$main/.claude/makeitso.json" ]; then
+      break
+    fi
+  fi
   if [ -e "$dir/.git" ] || [ -z "$dir" ] || [ "$dir" = "/" ]; then
     exit 0
   fi
@@ -32,7 +41,7 @@ case "$event" in
   post-tool-use)
     # Task context once per session, for sessions that started outside the repo.
     if [[ "$input" =~ \"session_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9_-]+)\" ]]; then
-      [ -e "$dir/.makeitso/sessions/${BASH_REMATCH[1]}" ] && exit 0
+      [ -e "${MAKEITSO_HOME:-$HOME/.claude/makeitso}/sessions/${BASH_REMATCH[1]}" ] && exit 0
     fi
     ;;
 esac

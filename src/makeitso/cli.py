@@ -195,13 +195,14 @@ def _no_config(start: Path) -> str:
 
 
 def _store(start: Path) -> Store:
-    path = config.find_config(start)
-    if path is None:
+    found = config.find(start)
+    if found is None:
         raise _UsageError(_no_config(start))
+    path, root = found
     cfg, errors = config.check(path)
     if errors:
         raise _UsageError(f"config invalid, run makeitso config check: {errors[0]}")
-    return Store(config.repo_root(path), backlog.from_config(cfg), cfg)
+    return Store(root, backlog.from_config(cfg), cfg)
 
 
 def _config_check(args: argparse.Namespace) -> int:

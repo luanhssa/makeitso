@@ -17,7 +17,7 @@ class Comment:
 class Backlog:
     """Interface every adapter implements."""
 
-    # False: the backlog holds no state comment and the task state lives only in .makeitso/.
+    # False: the backlog holds no state comment and the task state lives only in the user's makeitso folder.
     keeps_state = True
 
     def normalize(self, ref: str) -> str:

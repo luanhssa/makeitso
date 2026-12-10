@@ -1,10 +1,17 @@
 """Where task state lives: a comment on the issue, with a local cache.
 
 The comment is the source of truth, so any machine can pick a task up.
-The cache (.makeitso/ at the repo root, never committed) keeps:
-- current: the ref of the task this checkout works on;
-- <key>/cache.json: comment id, a hash of the body last seen, the state, and
-  whether a local change still has to reach the issue.
+The cache lives in a folder of the user, outside the checkout, so every worktree
+of a repo sees it (MAKEITSO_HOME, default ~/.claude/makeitso):
+- <backlog>/<namespace>/<key>/cache.json: comment id, a hash of the body last
+  seen, the state, and whether a local change still has to reach the issue
+  (github/<owner>/<repo>/<n>, jira/<site>/<KEY>). For a backlog that keeps no
+  state (Jira) this file is the state;
+- checkouts.json: the task each checkout started last, and the tasks each repo
+  knows, so a worktree finds its task by the key in its branch name.
+
+A .makeitso/ folder left by older versions at the checkout root is moved here
+the first time the checkout is used.
 
 Before writing, the comment is read again. If its body is not the one last
 seen, someone else changed it: the write stops with a ConflictError instead of
@@ -17,12 +24,29 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
+from makeitso import config as configmod
 from makeitso import i18n, task
 from makeitso.backlog import Backlog, BacklogError
 
-DIR = ".makeitso"
+LEGACY_DIR = ".makeitso"
+GITHUB_REF = re.compile(r"^([^/#\s]+)/([^/#\s]+)#(\d+)$")
+BRANCH_KEY = re.compile(r"^([A-Za-z][A-Za-z0-9]*-\d+|\d+)(?=$|[-_.])")
+
+
+def home() -> Path:
+    """The user's makeitso folder, shared by every checkout."""
+    env = os.environ.get("MAKEITSO_HOME")
+    return Path(env) if env else Path.home() / ".claude" / "makeitso"
+
+
+def branch_key(branch: Optional[str]) -> Optional[str]:
+    """Issue key in a branch name: feat/52-slug -> 52, feat/APN-526-slug -> APN-526."""
+    if not branch:
+        return None
+    m = BRANCH_KEY.match(branch.rsplit("/", 1)[-1])
+    return m.group(1) if m else None
 
 
 class ConflictError(Exception):
@@ -34,11 +58,13 @@ class NoTaskError(Exception):
 
 
 class Store:
-    def __init__(self, root: Path, backlog: Backlog, config: Optional[dict] = None):
+    def __init__(self, root: Path, backlog: Optional[Backlog], config: Optional[dict] = None,
+                 home_dir: Optional[Path] = None):
         self.root = root
         self.backlog = backlog
         self.config = config or {}
-        self.dir = root / DIR
+        self.dir = home_dir or home()
+        self._migrate()
 
     def task_dir(self) -> Path:
         """Folder of the current task's local files (cache, verify log)."""
@@ -47,17 +73,39 @@ class Store:
     # --- current task --------------------------------------------------------
 
     def current(self) -> str:
-        try:
-            ref = (self.dir / "current").read_text(encoding="utf-8").strip()
-        except FileNotFoundError:
-            ref = ""
+        """The task of this checkout: the one whose key is in the branch name, else the last one started here."""
+        index = self._read_index()
+        key = branch_key(configmod.branch(self.root))
+        if key:
+            known = index["repos"].get(self._repo_id(), [])
+            matches = [r for r in known if _ref_key(r).upper() == key.upper()]
+            if matches:
+                return matches[-1]
+        ref = index["checkouts"].get(_path_id(self.root), "")
         if not ref:
             raise NoTaskError("no current task: run makeitso task start <issue>")
         return ref
 
     def _set_current(self, ref: str) -> None:
+        index = self._read_index()
+        index["checkouts"][_path_id(self.root)] = ref
+        known = [r for r in index["repos"].get(self._repo_id(), []) if r != ref]
+        index["repos"][self._repo_id()] = known + [ref]
         self.ensure_dir()
-        _write(self.dir / "current", ref + "\n")
+        _write(self.dir / "checkouts.json", json.dumps(index, ensure_ascii=False, indent=1))
+
+    def _read_index(self) -> dict:
+        try:
+            data = json.loads((self.dir / "checkouts.json").read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError):
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        return {"checkouts": dict(data.get("checkouts") or {}), "repos": dict(data.get("repos") or {})}
+
+    def _repo_id(self) -> str:
+        """Same for every worktree of a repo: its shared git folder."""
+        return _path_id(configmod.common_dir(self.root) or self.root)
 
     # --- start, load, save ---------------------------------------------------
 
@@ -179,7 +227,14 @@ class Store:
     # --- cache ---------------------------------------------------------------
 
     def _cache_path(self, ref: str) -> Path:
-        return self.dir / _key(ref) / "cache.json"
+        return self.dir.joinpath(*self._task_parts(ref), "cache.json")
+
+    def _task_parts(self, ref: str) -> List[str]:
+        m = GITHUB_REF.match(ref)
+        if m:
+            return ["github", _key(m.group(1)), _key(m.group(2)), m.group(3)]
+        site = (self.config.get("backlog") or {}).get("site") or getattr(self.backlog, "site", None) or "local"
+        return ["jira", _key(site), _key(ref)]
 
     def _read_cache(self, ref: str) -> dict:
         try:
@@ -199,10 +254,59 @@ class Store:
         _write(self._cache_path(ref), json.dumps(data, ensure_ascii=False))
 
     def ensure_dir(self) -> None:
-        self.dir.mkdir(exist_ok=True)
-        ignore = self.dir / ".gitignore"
-        if not ignore.exists():
-            _write(ignore, "*\n")
+        self.dir.mkdir(parents=True, exist_ok=True)
+
+    # --- older versions ------------------------------------------------------
+
+    def _migrate(self) -> None:
+        """Move the state an older version kept in <checkout>/.makeitso/ to the user's folder.
+
+        Files already in the user's folder win. The old folder stays, with current renamed, as a backup.
+        """
+        legacy = self.root / LEGACY_DIR
+        current = legacy / "current"
+        if not current.is_file():
+            return
+        try:
+            ref = current.read_text(encoding="utf-8").strip()
+            for cache in legacy.glob("*/cache.json"):
+                try:
+                    old_ref = json.loads(cache.read_text(encoding="utf-8")).get("ref")
+                except (OSError, ValueError):
+                    continue
+                if not old_ref:
+                    continue
+                dest = self._cache_path(old_ref).parent
+                for f in cache.parent.iterdir():
+                    if f.is_file() and not (dest / f.name).exists():
+                        dest.mkdir(parents=True, exist_ok=True)
+                        _write(dest / f.name, f.read_text(encoding="utf-8"))
+                if old_ref != ref:
+                    self._remember(old_ref)
+            if ref:
+                self._set_current(ref)
+            os.replace(current, legacy / "current.migrated")
+        except OSError as exc:
+            _warn(f"could not move {legacy} to {self.dir} ({exc})")
+
+    def _remember(self, ref: str) -> None:
+        """Add ref to the tasks this repo knows, without making it current."""
+        index = self._read_index()
+        known = index["repos"].get(self._repo_id(), [])
+        if ref not in known:
+            index["repos"][self._repo_id()] = [ref] + known
+            self.ensure_dir()
+            _write(self.dir / "checkouts.json", json.dumps(index, ensure_ascii=False, indent=1))
+
+
+def _ref_key(ref: str) -> str:
+    """owner/repo#12 -> 12; APN-526 -> APN-526."""
+    m = GITHUB_REF.match(ref)
+    return m.group(3) if m else ref
+
+
+def _path_id(path: Path) -> str:
+    return os.path.normcase(str(path.resolve()))
 
 
 def _key(ref: str) -> str:

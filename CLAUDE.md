@@ -13,8 +13,9 @@ Claude Code plugin (plugin + marketplace in one repo). The design and what comes
 - Version lives in `src/makeitso/__init__.py` and `.claude-plugin/plugin.json`; a test keeps them equal.
 - Schemas: `schema/config.schema.json` (project config) and `schema/task.schema.json` (task state). The validator in `src/makeitso/schema.py` supports only the
   keywords it lists; a test fails if a schema uses another.
-- Task state lives in a comment on the issue (`src/makeitso/store.py`); `.makeitso/` at the repo root is only a
-  local cache. Jira is the exception: the script never calls it, so the state lives only in `.makeitso/`
+- Task state lives in a comment on the issue (`src/makeitso/store.py`); the user's folder (`~/.claude/makeitso/`,
+  `MAKEITSO_HOME` in tests via `tests/home.py`) is only a local cache shared by every worktree. Jira is the
+  exception: the script never calls it, so the state lives only there
   (`keeps_state = False` in `src/makeitso/backlog/jira.py`). Adapters get their API call injected, so tests use `tests/fake_github.py`, never the network.
 - Output for agents is TOON (`src/makeitso/toon.py`, encode only). A change to the encoder must keep every
   `tests/data/toon/<name>.json` encoding to its `<name>.toon`; update a `.toon` only on purpose.
