@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from typing import List, Optional
+from urllib.parse import quote
 
 from makeitso.backlog import BacklogError
 from makeitso.backlog.github import Api, current_repo, dig, gh_api, nodes
@@ -38,14 +39,35 @@ class GitHubPRs:
             self._repo = self._lookup()
         return self._repo
 
-    def find(self, branch: str) -> Optional[dict]:
-        owner = self.repo.split("/")[0]
-        pulls = self._api("GET", f"repos/{self.repo}/pulls?state=open&head={owner}:{branch}", None) or []
+    def _head_repo(self, origin: Optional[str]) -> str:
+        """Repository the branch is pushed to: the PR's own, or a fork when origin is one.
+
+        An origin with another name can also be an old name of the same repo, so GitHub is asked.
+        """
+        if not origin or origin.lower() == self.repo.lower():
+            return self.repo
+        try:
+            return (self._api("GET", f"repos/{origin}", None) or {}).get("full_name") or self.repo
+        except BacklogError as exc:
+            if exc.status == 404:  # not on GitHub
+                return self.repo
+            raise
+
+    def find(self, branch: str, origin: Optional[str] = None) -> Optional[dict]:
+        """The open PR of a branch. origin: owner/name of the remote it is pushed to, when it may be a fork."""
+        owner = self._head_repo(origin).split("/")[0]
+        head = quote(f"{owner}:{branch}", safe=":/")
+        pulls = self._api("GET", f"repos/{self.repo}/pulls?state=open&head={head}", None) or []
         return _pr(pulls[0]) if pulls else None
 
-    def create(self, title: str, branch: str, base: str, body: str) -> dict:
-        return _pr(self._api("POST", f"repos/{self.repo}/pulls",
-                             {"title": title, "head": branch, "base": base, "body": body}))
+    def create(self, title: str, branch: str, base: str, body: str, origin: Optional[str] = None) -> dict:
+        data = {"title": title, "head": branch, "base": base, "body": body}
+        head = self._head_repo(origin)
+        if head.lower() != self.repo.lower():
+            owner, name = head.split("/", 1)
+            data["head"] = f"{owner}:{branch}"
+            data["head_repo"] = name  # GitHub needs it when both repos have the same owner
+        return _pr(self._api("POST", f"repos/{self.repo}/pulls", data))
 
     def update(self, number: int, body: str, title: Optional[str] = None) -> dict:
         data = {"body": body}

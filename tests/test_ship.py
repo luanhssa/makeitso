@@ -30,6 +30,9 @@ class FakeRepo:
     def head_tree(self):
         return HEAD
 
+    def origin(self):
+        return REPO
+
     def default_branch(self):
         return "develop"
 
@@ -48,10 +51,10 @@ class FakePRs:
         self.repo = REPO
         self.prs = {}
 
-    def find(self, branch):
+    def find(self, branch, origin=None):
         return next((dict(p) for p in self.prs.values() if p["branch"] == branch), None)
 
-    def create(self, title, branch, base, body):
+    def create(self, title, branch, base, body, origin=None):
         n = 100 + len(self.prs)
         self.prs[n] = {"number": n, "url": f"https://github.com/{REPO}/pull/{n}", "title": title,
                        "branch": branch, "base": base, "body": body}
@@ -324,6 +327,45 @@ class PRsApiTest(unittest.TestCase):
         self.assertEqual(prs.create("t", "feat/x", "main", "b")["number"], 5)
         prs.update(5, "b2")
         self.assertEqual(calls[-1], ("PATCH", "repos/acme/game/pulls/5", {"body": "b2"}))
+
+    def prs(self, origins=None):
+        """GitHubPRs of acme/game; origins maps owner/name to its full_name on GitHub."""
+        self.calls = []
+
+        def api(method, path, body):
+            self.calls.append((method, path, body))
+            if method == "POST":
+                return {"number": 5, "html_url": "u"}
+            if "/pulls" in path:
+                return []
+            name = (origins or {}).get(path[len("repos/"):])
+            if not name:
+                raise BacklogError("Not Found", 404)
+            return {"full_name": name}
+
+        return forge.GitHubPRs("acme/game", api=api)
+
+    def test_branch_is_url_encoded(self):
+        self.prs().find("fix/a+b#1%&ção")
+        self.assertEqual(self.calls[0][1],
+                         "repos/acme/game/pulls?state=open&head=acme:fix/a%2Bb%231%25%26%C3%A7%C3%A3o")
+
+    def test_fork(self):
+        prs = self.prs({"alice/game": "alice/game"})
+        prs.find("feat/x", "alice/game")
+        self.assertEqual(self.calls[-1][1], "repos/acme/game/pulls?state=open&head=alice:feat/x")
+        prs.create("t", "feat/x", "main", "b", "alice/game")
+        self.assertEqual(self.calls[-1][1:], ("repos/acme/game/pulls", {
+            "title": "t", "head": "alice:feat/x", "head_repo": "game", "base": "main", "body": "b"}))
+
+    def test_origin_that_is_not_a_fork(self):
+        for origin in (None, "Acme/Game", "old-acme/game", "elsewhere/mirror"):  # none, same, renamed, not on GitHub
+            with self.subTest(origin):
+                prs = self.prs({"old-acme/game": "acme/game"})
+                prs.find("feat/x", origin)
+                self.assertEqual(self.calls[-1][1], "repos/acme/game/pulls?state=open&head=acme:feat/x")
+                prs.create("t", "feat/x", "main", "b", origin)
+                self.assertEqual(self.calls[-1][2], {"title": "t", "head": "feat/x", "base": "main", "body": "b"})
 
 
 if __name__ == "__main__":

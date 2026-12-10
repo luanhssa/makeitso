@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -9,6 +10,11 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 from makeitso.globs import path_matcher
+
+
+# owner/name at the end of https://host/owner/name.git, ssh://git@host/owner/name or git@host:owner/name.git.
+# A local path (also C:/x/y) is not one.
+REMOTE_URL = re.compile(r"^(?:(?:https?|ssh|git)://.+/|[^/\\:]{2,}:(?!//)(?:.*/)?)([\w.-]+)/([\w.-]+?)(?:\.git)?/?$")
 
 
 class GitError(Exception):
@@ -144,6 +150,14 @@ class Repo:
                 continue
             return ref.rsplit("/", 1)[1]
         return "main"
+
+    def origin(self) -> Optional[str]:
+        """owner/name of the remote ship pushes to, or None when its URL does not say."""
+        try:
+            m = REMOTE_URL.match(_git(self.root, "remote", "get-url", "origin"))
+        except GitError:
+            return None
+        return f"{m.group(1)}/{m.group(2)}" if m else None
 
     def push(self, branch: str) -> None:
         _git(self.root, "push", "-u", "origin", branch)

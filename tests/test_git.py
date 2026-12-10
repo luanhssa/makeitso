@@ -109,6 +109,22 @@ class DefaultBranchTest(GitRepoCase):
         self.assertEqual(mgit.Repo(self.repo).default_branch(), "master")
 
 
+class OriginTest(GitRepoCase):
+    def test_owner_and_name(self):
+        repo = mgit.Repo(self.repo)
+        self.assertIsNone(repo.origin())
+        git(self.repo, "remote", "add", "origin", "x")
+        for url, want in (("https://github.com/acme/game.git", "acme/game"),
+                          ("https://github.com/acme/my.game/", "acme/my.game"),
+                          ("git@github.com:acme/game.git", "acme/game"),
+                          ("work:acme/game", "acme/game"),
+                          ("ssh://git@github.com:22/acme/game", "acme/game"),
+                          ("/srv/git/game.git", None), ("file:///srv/acme/game", None), ("C:/git/acme/game", None), ("../acme/game", None)):
+            with self.subTest(url):
+                git(self.repo, "remote", "set-url", "origin", url)
+                self.assertEqual(repo.origin(), want)
+
+
 class DirtyFilesTest(GitRepoCase):
     def test_tracked_changes_only(self):
         self.write("b.txt", "b\n")

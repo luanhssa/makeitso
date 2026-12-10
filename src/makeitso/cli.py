@@ -316,7 +316,8 @@ def _pr_feedback(args) -> int:
     number = args.number
     if number is None:
         store = args.store_factory(Path.cwd())
-        found = prs.find(args.repo_factory(store.root).branch())
+        repo = args.repo_factory(store.root)
+        found = prs.find(repo.branch(), repo.origin())
         if found is None:
             raise _UsageError("no open pull request for this branch")
         number = found["number"]
