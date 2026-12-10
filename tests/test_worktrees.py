@@ -4,12 +4,14 @@ The repos are built by hand with the layout git uses, so the tests need no git b
 <main>/.git/ is the shared folder, and a worktree's .git file points to <main>/.git/worktrees/<name>/,
 which holds its HEAD and a commondir file back to <main>/.git.
 """
+import contextlib
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from makeitso import config, hooks, task
+from makeitso import cli, config, hooks, task
 from makeitso.backlog.jira import Jira
 from makeitso.store import NoTaskError, Store, branch_key
 from tests.fake_github import FakeGitHub
@@ -113,6 +115,36 @@ class SharedStateTest(RepoCase):
         s.start("APP-13", None, "Cor")
         self.checkout(self.main, "feat/APP-12-barra")
         self.assertEqual(self.jira_store(self.main).current(), "APP-12")
+
+    def github_tasks(self):
+        """#60 and #52 started, and the checkout on the branch of #52."""
+        gh = FakeGitHub()
+        gh.add_issue(52, "Barra")
+        gh.add_issue(60, "Cor")
+        store = Store(self.main, gh.adapter())
+        store.start("#60", "low")
+        store.start("#52", "low")
+        self.checkout(self.main, "feat/52-barra")
+        return gh, store
+
+    def risks(self, gh):
+        return {c["issue"]: (s["task"]["ref"], s["task"]["risk"]) for c in gh.comments.values()
+                for s in [task.parse(c["body"])]}
+
+    def test_start_on_the_branch_of_another_issue(self):
+        gh, _ = self.github_tasks()
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            cli.main(["task", "start", "#60", "--risk", "high"], store_factory=lambda _: Store(self.main, gh.adapter()))
+        self.assertEqual(self.risks(gh), {60: ("acme/game#60", "high"), 52: ("acme/game#52", "low")})
+        self.assertIn("points to acme/game#52", err.getvalue())
+
+    def test_branch_changed_between_load_and_save(self):
+        gh, store = self.github_tasks()
+        state = store.load()  # makeitso verify runs for minutes with the state loaded
+        self.checkout(self.main, "feat/60-cor")
+        store.save(task.set_risk(state, "high"))
+        self.assertEqual(self.risks(gh), {60: ("acme/game#60", "low"), 52: ("acme/game#52", "high")})
 
     def test_key_of_another_repo_is_ignored(self):
         other = self.base / "other"

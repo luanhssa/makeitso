@@ -364,6 +364,10 @@ def _task_start(args) -> int:
     state, created = store.start(args.ref, args.risk, args.title)
     verb = "started" if created else "resumed"
     print(f"{verb} {state['task']['ref']}: phase {state['phase']}, risk {state['task']['risk']}")
+    current = store.current()
+    if current != store.backlog.normalize(args.ref):
+        print(f"warning: the branch name points to {current}, which stays the current task here; "
+              "switch to the branch of this issue to work on it", file=sys.stderr)
     hint = store.backlog.hint("start", state["task"]["ref"]) if created else None
     if hint:
         print(f"next: {hint}")

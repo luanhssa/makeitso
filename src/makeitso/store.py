@@ -66,6 +66,7 @@ class Store:
         self.backlog = backlog
         self.config = config or {}
         self.dir = home_dir or home()
+        self._ref: Optional[str] = None  # task last started or loaded: what save writes to
         self._offline = False  # the backlog failed since the last load: do not try (or warn) again in this command
         self._migrate()
 
@@ -108,6 +109,7 @@ class Store:
             if self._read_cache(ref).get("pending"):
                 raise task.TaskError(f"{ref} has a local change not sent to the issue: try again online, "
                                      "or discard it with makeitso task drop-local")
+        self._ref = None
         index = self._read_index()
         index["checkouts"].pop(_path_id(self.root), None)
         key = branch_key(configmod.branch(self.root))
@@ -136,7 +138,7 @@ class Store:
 
         Returns (state, created). A backlog that keeps no state starts from the local cache and needs title.
         """
-        ref = self.backlog.normalize(ref)
+        ref = self._ref = self.backlog.normalize(ref)
         if not self.backlog.keeps_state:
             return self._start_local(ref, risk, title)
         comment = self.backlog.find_state_comment(ref)
@@ -185,7 +187,7 @@ class Store:
         stops there. Commands that only show the state use read().
         """
         self._offline = False
-        ref = self.current()
+        ref = self._ref = self.current()
         cache = self._read_cache(ref)
         if not self.backlog.keeps_state:
             if not cache.get("state"):
@@ -222,8 +224,11 @@ class Store:
         _warn(f"backlog unreachable, using the local copy; changes stay here and are sent on the next command ({exc})")
 
     def save(self, state: dict) -> dict:
-        """Write state to the issue. Keeps it locally as pending if that fails."""
-        ref = self.current()
+        """Write state to the issue. Keeps it locally as pending if that fails.
+
+        It goes to the task that was started or loaded, even if the branch, and so the current task, is another one.
+        """
+        ref = self._ref or self.current()
         if not self.backlog.keeps_state:
             self._save_cache(ref, None, None, state, pending=False)
             return state
