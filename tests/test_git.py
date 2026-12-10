@@ -119,7 +119,7 @@ class OriginTest(GitRepoCase):
                           ("git@github.com:acme/game.git", "acme/game"),
                           ("work:acme/game", "acme/game"),
                           ("ssh://git@github.com:22/acme/game", "acme/game"),
-                          ("/srv/git/game.git", None), ("C:/git/acme/game", None), ("../acme/game", None)):
+                          ("/srv/git/game.git", None), ("file:///srv/acme/game", None), ("C:/git/acme/game", None), ("../acme/game", None)):
             with self.subTest(url):
                 git(self.repo, "remote", "set-url", "origin", url)
                 self.assertEqual(repo.origin(), want)

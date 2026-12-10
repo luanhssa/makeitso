@@ -14,7 +14,7 @@ from makeitso.globs import path_matcher
 
 # owner/name at the end of https://host/owner/name.git, ssh://git@host/owner/name or git@host:owner/name.git.
 # A local path (also C:/x/y) is not one.
-REMOTE_URL = re.compile(r"^(?:(?:https?|ssh|git)://.+/|[^/\\:]{2,}:(?:.*/)?)([\w.-]+)/([\w.-]+?)(?:\.git)?/?$")
+REMOTE_URL = re.compile(r"^(?:(?:https?|ssh|git)://.+/|[^/\\:]{2,}:(?!//)(?:.*/)?)([\w.-]+)/([\w.-]+?)(?:\.git)?/?$")
 
 
 class GitError(Exception):
