@@ -130,6 +130,23 @@ class TaskCommandsTest(unittest.TestCase):
         self.gh.down = True
         self.assertEqual(self.cli("issue", "show", "#12")[0], 4)
 
+    def test_reads_work_during_a_conflict(self):
+        self.cli("task", "start", "#12")
+        comment = next(iter(self.gh.comments.values()))
+        comment["body"] = comment["body"].replace("Barra de vida", "Outra")
+        self.gh.down = True
+        self.cli("task", "step", "add", "local")
+        self.gh.down = False
+        for command in ("show", "next", "status"):
+            with self.subTest(command):
+                code, out, err = self.cli(command)
+                self.assertEqual(code, 0)
+                self.assertTrue(out)
+                self.assertIn("drop-local", err)
+        self.assertEqual(self.cli("task", "step", "add", "x")[0], 3)
+        self.cli("task", "drop-local")
+        self.assertIn("Outra", self.cli("show")[1])
+
     def test_issue_show(self):
         code, out, _ = self.cli("issue", "show", "#12", "--format", "json")
         self.assertEqual(code, 0)

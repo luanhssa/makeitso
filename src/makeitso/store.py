@@ -66,6 +66,7 @@ class Store:
         self.backlog = backlog
         self.config = config or {}
         self.dir = home_dir or home()
+        self._offline = False  # the backlog failed since the last load: do not try (or warn) again in this command
         self._migrate()
 
     def task_dir(self) -> Path:
@@ -159,7 +160,12 @@ class Store:
         return self._read_cache(ref).get("state")
 
     def load(self) -> dict:
-        """State of the current task, refreshed from the issue when it is reachable."""
+        """State of the current task, refreshed from the issue when it is reachable.
+
+        Raises ConflictError when a local change is waiting and the issue changed too: a command that writes
+        stops there. Commands that only show the state use read().
+        """
+        self._offline = False
         ref = self.current()
         cache = self._read_cache(ref)
         if not self.backlog.keeps_state:
@@ -175,7 +181,7 @@ class Store:
                 comment = self.backlog.find_state_comment(ref)
         except BacklogError as exc:
             if cache:
-                _warn(f"backlog unreachable, using the local copy ({exc})")
+                self._warn_offline(exc)
                 return cache["state"]
             raise
         if comment is None:
@@ -183,6 +189,18 @@ class Store:
         state = task.parse(comment.body)
         self._save_cache(ref, comment.id, comment.body, state, pending=False)
         return state
+
+    def read(self) -> dict:
+        """Like load, but a conflict shows the local copy with a warning instead of failing."""
+        try:
+            return self.load()
+        except ConflictError as exc:
+            _warn(f"{exc} Showing the local copy.")
+            return self._read_cache(self.current())["state"]
+
+    def _warn_offline(self, exc: Exception) -> None:
+        self._offline = True
+        _warn(f"backlog unreachable, using the local copy; changes stay here and are sent on the next command ({exc})")
 
     def save(self, state: dict) -> dict:
         """Write state to the issue. Keeps it locally as pending if that fails."""
@@ -194,10 +212,12 @@ class Store:
         body = task.render(state, i18n.language(self.config))
         self._save_cache(ref, cache.get("comment_id"), None, state, pending=True,
                          seen=cache.get("seen"))
+        if self._offline:
+            return state
         try:
             remote = self.backlog.get_comment(ref, cache["comment_id"]) if cache.get("comment_id") else None
         except BacklogError as exc:
-            _warn(f"backlog unreachable, change kept locally and sent on the next command ({exc})")
+            self._warn_offline(exc)
             return state
         if remote is None:
             raise ConflictError(f"the state comment on {ref} is gone: run makeitso task start {ref}")
@@ -212,7 +232,7 @@ class Store:
         try:
             written = self.backlog.update_comment(ref, remote.id, body)
         except BacklogError as exc:
-            _warn(f"could not write to the backlog, change kept locally ({exc})")
+            self._warn_offline(exc)
             return state
         self._save_cache(ref, written.id, written.body, state, pending=False)
         return state

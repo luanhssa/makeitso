@@ -229,19 +229,19 @@ def _issue_show(args) -> int:
 
 
 def _show(args) -> int:
-    _print(args.store_factory(Path.cwd()).load(), args.format)
+    _print(args.store_factory(Path.cwd()).read(), args.format)
     return OK
 
 
 def _next(args) -> int:
     store = args.store_factory(Path.cwd())
-    _print(phases.next_info(store.load(), _tree_or_none(store)), args.format)
+    _print(phases.next_info(store.read(), _tree_or_none(store)), args.format)
     return OK
 
 
 def _status(args) -> int:
     store = args.store_factory(Path.cwd())
-    print("\n".join(phases.summary(store.load(), _tree_or_none(store), i18n.language(store.config))))
+    print("\n".join(phases.summary(store.read(), _tree_or_none(store), i18n.language(store.config))))
     return OK
 
 
