@@ -16,7 +16,7 @@
         "type": { "enum": ["github", "jira"] },
         "repo": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", "description": "github: owner/name. Default: the origin remote." },
         "site": { "type": "string", "pattern": "^[A-Za-z0-9.-]+$", "description": "jira: host, such as acme.atlassian.net." },
-        "project": { "type": "string", "pattern": "^[A-Z][A-Z0-9]+$", "description": "jira: project key, such as APP." },
+        "project": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]+$", "description": "jira: project key, such as APP." },
         "transitions": {
           "type": "object",
           "additionalProperties": false,

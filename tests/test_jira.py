@@ -30,6 +30,8 @@ class RefTest(unittest.TestCase):
         self.assertEqual(j.normalize("OPS-7"), "OPS-7")
         self.assertEqual(j.normalize(f"https://{SITE}/browse/APP-123"), "APP-123")
         self.assertEqual(j.normalize(f"https://{SITE}/browse/APP-123/"), "APP-123")
+        self.assertEqual(j.normalize("my_app-12"), "MY_APP-12")
+        self.assertEqual(j.normalize(f"https://{SITE}/browse/MY_APP-12?focusedCommentId=1"), "MY_APP-12")
         self.assertEqual(j.normalize(f"https://{SITE}/jira/software/projects/APP/boards/1?selectedIssue=APP-45"),
                          "APP-45")
 

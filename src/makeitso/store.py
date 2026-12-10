@@ -34,7 +34,7 @@ from makeitso.backlog import Backlog, BacklogError
 
 LEGACY_DIR = ".makeitso"
 GITHUB_REF = re.compile(r"^([^/#\s]+)/([^/#\s]+)#(\d+)$")
-BRANCH_KEY = re.compile(r"^([A-Za-z][A-Za-z0-9]*-\d+|\d+)(?=$|[-_.])")
+BRANCH_KEY = re.compile(r"^([A-Za-z][A-Za-z0-9_]*-\d+|\d+)(?=$|[-_.])")
 
 
 def home() -> Path:

@@ -58,6 +58,7 @@ class BranchKeyTest(unittest.TestCase):
         self.assertEqual(branch_key("feat/52-estado"), "52")
         self.assertEqual(branch_key("feat/APN-526-refine"), "APN-526")
         self.assertEqual(branch_key("APN-526"), "APN-526")
+        self.assertEqual(branch_key("feat/MY_APP-12-slug"), "MY_APP-12")
         self.assertIsNone(branch_key("main"))
         self.assertIsNone(branch_key("feat/estado-toon"))
         self.assertIsNone(branch_key(None))
