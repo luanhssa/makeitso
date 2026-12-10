@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import subprocess
 import tempfile
@@ -31,6 +33,10 @@ class StoreCase(unittest.TestCase):
 
     def other_machine(self):
         return self.store(Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp()))
+
+    @staticmethod
+    def warnings():
+        return contextlib.redirect_stderr(io.StringIO())
 
     def state_comments(self):
         return [c for c in self.gh.comments.values() if task.is_state_comment(c["body"])]
@@ -116,14 +122,49 @@ class SaveTest(StoreCase):
         s = self.store()
         state, _ = s.start("#12", None)
         self.gh.down = True
-        s.save(task.add_step(state, "offline", [], None))
-        self.assertEqual(s.load()["steps"][0]["title"], "offline")  # local copy
+        with self.warnings():
+            s.save(task.add_step(state, "offline", [], None))
+            self.assertEqual(s.load()["steps"][0]["title"], "offline")  # local copy
         self.assertNotIn("offline", self.state_comments()[0]["body"])
         self.gh.down = False
         s.load()
         self.assertIn("offline", self.state_comments()[0]["body"])
         cache = json.loads(next(self.home.glob("github/*/*/*/cache.json")).read_text(encoding="utf-8"))
         self.assertFalse(cache["pending"])
+
+    def test_offline_command_tries_and_warns_once(self):
+        self.store().start("#12", None)
+        self.gh.down = True
+        for title in ("um", "dois"):  # nothing pending, then a change already pending
+            s = self.store()
+            self.gh.calls.clear()
+            with self.warnings() as err:
+                s.save(task.add_step(s.load(), title, [], None))
+            self.assertEqual(err.getvalue().count("warning:"), 1, err.getvalue())
+            self.assertIn("sent on the next command", err.getvalue())
+            self.assertEqual(len(self.gh.calls), 1)
+        self.gh.down = False
+        self.assertEqual([x["title"] for x in self.store().load()["steps"]], ["um", "dois"])
+        self.assertIn("2. dois", self.state_comments()[0]["body"])
+
+    def test_conflict_stops_writes_but_not_reads(self):
+        a = self.store()
+        a.start("#12", None)
+        stale = a.load()
+        b = self.other_machine()
+        b.start("#12", None)
+        b.save(task.add_step(b.load(), "de b", [], None))
+        for _ in range(2):
+            with self.assertRaises(ConflictError):
+                a.save(task.add_step(stale, "de a", [], None))
+        with self.assertRaises(ConflictError):
+            self.store().load()
+        with self.warnings() as err:
+            state = self.store().read()
+        self.assertEqual([x["title"] for x in state["steps"]], ["de a"])
+        self.assertIn("drop-local", err.getvalue())
+        self.store().drop_local()
+        self.assertEqual([x["title"] for x in self.store().read()["steps"]], ["de b"])
 
     def test_unchanged_save_does_not_write(self):
         s = self.store()

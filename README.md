@@ -137,6 +137,10 @@ makeitso verify [filter]   # runs verify.command; only the unfiltered run is rec
 makeitso task review approved|changes
 ```
 
+Offline, commands use the local copy and say so once; the change is sent on the next command that reaches the issue.
+If the issue changed elsewhere meanwhile, commands that write stop and `show`, `next` and `status` still work on the
+local copy, until `makeitso task drop-local` discards it.
+
 ## Reminders
 
 The plugin's hooks never block for good. Each reminder is given once per session and situation, then the agent
