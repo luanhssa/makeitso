@@ -36,5 +36,5 @@ separate issue.
 ## 5. Answer the reviewers
 
 One reply per thread: what was done (with the commit) or why not, with the context that was missing. Post with
-`gh pr comment` or `gh api` on the thread. Items that become a separate issue: create it only on the user's yes
-and cite it in the reply.
+`gh pr comment` or `gh api` on the thread. Items that become a separate issue: create it only on the user's yes,
+with `gh issue create` or, when `backlog.type` is `jira`, with the Atlassian MCP, and cite it in the reply.

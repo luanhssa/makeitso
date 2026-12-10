@@ -14,8 +14,10 @@ You implement a plan approved by the lead. You get the repo path, the branch, th
 3. For each step given, in order:
    1. Implement only what the step says, in the repo's patterns, with its tests. Touch only its `files`.
    2. `makeitso verify <check>` with the step's filter. Fix failures your change caused.
-   3. Commit only the step's files (`git add <files>`, never `-A`). Message: `<type>: <step summary> (#<issue>)`,
-      with the co-author line from your context.
+   3. Commit only the step's files (`git add <files>`, never `-A`). Message: `<type>: <step summary>`, in the
+      language and format the repo's rules ask for (no rule: those of its last commits), with the co-author line
+      from your context. GitHub issue: end the summary with ` (#<issue>)`. Jira: the key goes in only if the repo's
+      rules ask for it.
    4. `makeitso task step done <id>`.
 4. At the end, `makeitso verify` with no filter.
 
