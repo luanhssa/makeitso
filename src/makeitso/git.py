@@ -22,8 +22,9 @@ class GitError(Exception):
 
 
 def _git(root: Path, *args: str, env: Optional[dict] = None, stdin: Optional[str] = None) -> str:
+    # quotePath off: paths come as they are ("ação.txt", not "a\\303\\247..."), so globs match them.
     try:
-        out = subprocess.run(["git", *args], cwd=str(root), env=env, input=stdin, capture_output=True,
+        out = subprocess.run(["git", "-c", "core.quotePath=false", *args], cwd=str(root), env=env, input=stdin, capture_output=True,
                              text=True, encoding="utf-8", errors="replace")
     except FileNotFoundError:
         raise GitError("git not found") from None

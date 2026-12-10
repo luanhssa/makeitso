@@ -135,3 +135,26 @@ class DirtyFilesTest(GitRepoCase):
         git(self.repo, "mv", "b.txt", "c.txt")
         self.write("new.txt", "untracked\n")
         self.assertEqual(sorted(mgit.Repo(self.repo).dirty_files()), ["a.txt", "c.txt"])
+
+
+class AccentedPathTest(GitRepoCase):
+    NAME = "arte/ícone de ação.png"
+
+    def commit(self):
+        git(self.repo, "add", "-A")
+        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+            "commit", "-q", "-m", "x")
+
+    def test_paths_come_unquoted(self):
+        git(self.repo, "config", "core.quotePath", "true")
+        self.commit()
+        git(self.repo, "branch", "base")
+        self.write(self.NAME, "1\n")
+        self.commit()
+        repo = mgit.Repo(self.repo)
+        self.assertEqual(repo.changed_files("base"), [self.NAME])
+        before = mgit.tree(self.repo)
+        self.write(self.NAME, "2 2\n")
+        self.assertEqual(repo.dirty_files(), [self.NAME])
+        self.assertEqual(mgit.changed_between(self.repo, before, mgit.tree(self.repo)), [self.NAME])
+        self.assertEqual(mgit.tree(self.repo, ["arte/*ação*"]), before)
