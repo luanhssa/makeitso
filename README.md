@@ -3,9 +3,10 @@
 A Claude Code plugin that takes a task from an issue to a merged pull request. A script holds the state
 and the rules; hooks remind the agent at the right moments; skills are left for the parts that need judgment.
 
-> Status: early, not yet used on a real project. Design and next steps: [docs/roadmap.md](docs/roadmap.md).
+> Status: used on a real project with GitHub Issues, on low and medium risk tasks. Design and next steps:
+> [docs/roadmap.md](docs/roadmap.md).
 
-## What it will do
+## What it does
 
 - `/makeitso <issue>` runs a task through phases (intake, brief, plan, implement, verify, review, ship),
   with the phase order set by the task's risk.
@@ -188,8 +189,8 @@ data as JSON in fewer tokens for the agent. Use `--format json`, or set `MAKEITS
 python -m unittest discover -s tests -t .
 ```
 
-Python standard library only. CI runs on Ubuntu and Windows with Python 3.9 and the latest; macOS is tested
-locally.
+Python standard library only. CI runs on Ubuntu and Windows with Python 3.9 and the latest; macOS is
+not in CI.
 
 ## License
 
