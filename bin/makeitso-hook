@@ -11,13 +11,18 @@ head="${head%%\"tool_response\"*}"
 tool="${input:${#head}}"
 
 # field <name> <json>: the first string value of a key, in REPLY, with JSON's \\ of Windows paths as /.
+# undecoded is set to 1 when a \uXXXX escape is left (bash 3.2, the macOS /bin/bash, has no \u in printf).
+undecoded=0
 field() {
   local re="\"$1\"[[:space:]]*:[[:space:]]*\"([^\"]*)\""
   REPLY=""
   [[ "$2" =~ $re ]] || return 0
   REPLY="${BASH_REMATCH[1]//\\\\//}"
-  # \u00e7 and the like (bash 4.2 or newer; an older one does not find the folder).
-  [[ "$REPLY" == *\\u* ]] && REPLY="$(printf '%b' "$REPLY")"
+  # \u00e7 and the like (bash 4.2 or newer). An older bash leaves them, and Python reads the folder instead.
+  if [[ "$REPLY" == *\\u* ]]; then
+    REPLY="$(printf '%b' "$REPLY")"
+    [[ "$REPLY" == *\\u* ]] && undecoded=1
+  fi
   return 0
 }
 
@@ -61,12 +66,18 @@ esac
 # a parent folder above the repo.
 field cwd "$head"
 [ -n "$REPLY" ] && [ -d "$REPLY" ] || REPLY="$PWD"
-opted_in "$REPLY"
-found=$?
+if [ "$undecoded" = 1 ]; then
+  found=0  # the folder is unreadable here: the Python side decides
+else
+  opted_in "$REPLY"
+  found=$?
+fi
 if [ "$found" = 2 ] && [ "$event" = post-tool-use ]; then
   # Read, Edit and Write do not move the session into the repo: the file says where the work is.
   field file_path "$tool"
-  [[ "$REPLY" == */* ]] && opted_in "${REPLY%/*}" && found=0
+  if [ "$undecoded" = 1 ]; then found=0
+  else [[ "$REPLY" == */* ]] && opted_in "${REPLY%/*}" && found=0
+  fi
 fi
 [ "$found" = 0 ] || exit 0
 
