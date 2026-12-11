@@ -38,11 +38,17 @@ Nothing blocks.
 10. Jira backlog: `APP-123` keys, state kept locally, configurable transitions done by the agent through the
     Atlassian MCP, issue link in the PR body.
 
+11. Measured on real tasks: a small one takes about 30 model calls from the issue to the pull request, and most of
+    the tokens are the session's starting context, not the plugin. TOON is 18% to 37% smaller than JSON in `show`,
+    `next` and `issue show`, but that is under 1% of a session, so it stays the default without being a big saving.
+12. Hook cost in a folder without the config: about 30 ms per call on Windows, half of it starting bash.
+
 ## Next
 
-- Measure on real tasks: token use against the previous flow, TOON against JSON, and whether reminders are enough
-  without locks.
+- Run a high-risk task to the end, with the `reviewer` agent.
+- Confirm Python 3.9 on macOS.
 
 ## Open questions
 
-- The cost of the hooks' quick exit in every session of a machine that has the plugin installed.
+- Are reminders enough without locks? So far the stop reminder fired once on its own, about a task already merged
+  that was still the current one.
