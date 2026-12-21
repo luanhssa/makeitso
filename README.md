@@ -53,7 +53,7 @@ Each repo opts in with `.claude/makeitso.json`. Without it, the plugin does noth
 ```
 
 `language` (optional) sets the language of the text the user reads: the task comment on the issue, the section
-makeitso adds to the PR body, and the `status` summary. `"en"` (default) or `"pt-BR"`. Text for agents (CLI
+makeitso adds to the PR body (an HTML comment, for agents; only the closing line shows), and the `status` summary. `"en"` (default) or `"pt-BR"`. Text for agents (CLI
 messages, task state data) is always English.
 
 ### Jira

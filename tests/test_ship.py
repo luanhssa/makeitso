@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -137,7 +138,16 @@ class BodyTest(unittest.TestCase):
         self.assertIn("- Open bugs: 1. barra some (blocks); 2. cor errada", text)
         self.assertIn("- Gate **art-inspect** did not run (touches `a`, `b`, `c` and 1 more)", text)
         self.assertIn("- Skipped phases: intake → delivery", text)
-        self.assertTrue(text.endswith("Closes #12\n<!-- /makeitso:pr -->"))
+        self.assertTrue(text.endswith("\n-->\n<!-- /makeitso:pr -->"))
+
+    def test_section_shows_only_the_closing_line(self):
+        s, head, gates, repo = self.section_args()
+        s = task.add_finding(s, "a --> b --!> c", "minor", None)
+        text = ship.section(s, head, gates, repo)
+        visible = re.sub(r"<!--.*?-->", "", text, flags=re.S).strip()
+        self.assertEqual(visible, "Closes #12")
+        self.assertIn("a - -> b - -> c", text)
+        self.assertEqual(text.count("-->"), 3)
 
     def test_default_body_in_english(self):
         s = task.set_brief(task.new(f"{REPO}#12", "Barra", "low"), "Mostrar", ["a"], [])
@@ -152,7 +162,7 @@ class BodyTest(unittest.TestCase):
         self.assertIn("- Bugs abertos: 1. barra some (bloqueia); 2. cor errada", text)
         self.assertIn("- Portão **art-inspect** não rodou (mexe em `a`, `b`, `c` e mais 1)", text)
         self.assertIn("- Fases puladas: entrada → entrega", text)
-        self.assertTrue(text.endswith("Closes #12\n<!-- /makeitso:pr -->"))
+        self.assertTrue(text.endswith("\n-->\n<!-- /makeitso:pr -->"))
 
 
 class ShipCommandTest(unittest.TestCase):
