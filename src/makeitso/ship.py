@@ -14,6 +14,7 @@ from makeitso.globs import path_matcher
 START = "<!-- makeitso:pr -->"
 END = "<!-- /makeitso:pr -->"
 SECTION_RE = re.compile(re.escape(START) + r".*?" + re.escape(END), re.S)
+COMMENT_END_RE = re.compile(r"--!?>")  # would close the hidden comment early
 
 
 class ShipError(Exception):
@@ -64,10 +65,13 @@ def closing_line(task_ref: str, code_repo: str, url: Optional[str] = None, lang:
 
 def section(state: dict, head_tree: str, gates: List[dict], code_repo: str, url: Optional[str] = None,
             lang: str = "en") -> str:
-    """The part of the PR body makeitso owns, in the project language."""
+    """The part of the PR body makeitso owns, in the project language.
+
+    Only the closing line shows on the PR page; the status is for agents, so it sits in an HTML comment.
+    """
     x = lambda key, **kw: i18n.t(lang, key, **kw)
     v, r = state.get("verify"), state.get("review")
-    lines = [START, "---", f"**makeitso** · {state['task']['ref']}", ""]
+    lines = [f"makeitso · {state['task']['ref']}", ""]
     lines.append(f"- {x('verify')}: " + _rec_text(lang, v, head_tree, v and v["ok"], "green", "red"))
     lines.append(f"- {x('review')}: " + _rec_text(lang, r, head_tree, r and r["verdict"] == "approved",
                                                    "approved", "changes"))
@@ -82,8 +86,9 @@ def section(state: dict, head_tree: str, gates: List[dict], code_repo: str, url:
     if state["skips"]:
         lines.append(f"- {x('p_skips')}: " + "; ".join(
             f"{i18n.PHASE[lang][s['from']]} → {i18n.PHASE[lang][s['to']]}" for s in state["skips"]))
-    lines += ["", closing_line(state["task"]["ref"], code_repo, url, lang), END]
-    return "\n".join(lines)
+    hidden = "\n".join(lines)
+    return "\n".join([START, closing_line(state["task"]["ref"], code_repo, url, lang),
+                      "<!--", COMMENT_END_RE.sub("- ->", hidden), "-->", END])
 
 
 def _bug_text(lang: str, bug: dict) -> str:
