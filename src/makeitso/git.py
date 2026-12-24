@@ -76,6 +76,23 @@ def changed_between(root: Path, old: str, new: str) -> list:
     return _git(root, "diff", "--name-only", old, new).splitlines()
 
 
+def pr_merged(root: Path, number: int, bases: Sequence[str], since: str) -> bool:
+    """Whether a base branch, as last fetched, has the merge or squash commit GitHub makes for a pull request.
+
+    Reads only local refs. A rebase merge, or a squash with an edited title, leaves no number and is not seen.
+    """
+    subject = re.compile(rf"\(#{number}\)$|^Merge pull request #{number} from ")
+    for base in dict.fromkeys(bases):
+        try:
+            out = _git(root, "log", "--format=%s", "--fixed-strings", f"--grep=#{number}", f"--since={since}",
+                       f"refs/remotes/origin/{base}", "--")
+        except (GitError, OSError):
+            continue
+        if any(subject.search(line) for line in out.splitlines()):
+            return True
+    return False
+
+
 def remote_ref_with(start: Path, rel: str) -> Optional[str]:
     """The remote branch (origin/HEAD, origin/main, origin/master) that has `rel`, when the checkout lacks it."""
     try:

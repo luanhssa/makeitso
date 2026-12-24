@@ -101,6 +101,16 @@ class GatesTest(unittest.TestCase):
         self.assertEqual(ship.pending_gates(cfg, self.state(), ["game/assets/hp.png.import"], HEAD), [])
         self.assertEqual(len(ship.pending_gates(cfg, self.state(), ["game/assets/hp.png"], HEAD)), 1)
 
+    def test_open_gates(self):
+        with mock.patch.object(ship.git, "changed_between", return_value=["game/ui/hud.tscn"]) as diff:
+            self.assertEqual(ship.open_gates(CFG, self.state(), Path("."), HEAD, lambda: "b" * 40), ["art-inspect"])
+            passed = ship.record_gate(self.state(), "art-inspect", HEAD, True, None)
+            self.assertEqual(ship.open_gates(CFG, passed, Path("."), HEAD, lambda: "b" * 40), [])
+            diff.reset_mock()
+            for cfg, tree, base in (({}, HEAD, "b" * 40), (CFG, None, "b" * 40), (CFG, HEAD, None)):
+                self.assertEqual(ship.open_gates(cfg, self.state(), Path("."), tree, lambda: base), [])
+            diff.assert_not_called()
+
     def test_untouched_paths_need_no_gate(self):
         self.assertEqual(ship.pending_gates(CFG, self.state(), ["game/player.gd"], HEAD), [])
 
@@ -208,6 +218,9 @@ class ShipCommandTest(unittest.TestCase):
         state = self.store.load()
         self.assertEqual((state["phase"], state["task"]["branch"]), ("ship", "feat/barra"))
         self.assertEqual(state["skips"][0]["to"], "ship")
+        self.assertIn("gates not passed on the current code: art-inspect", state["skips"][0]["missing"])
+        self.assertEqual({k: state["pr"][k] for k in ("number", "base", "sha")},
+                         {"number": 100, "base": "main", "sha": HEAD})
         self.assertIn("- Fases puladas: plano → entrega", pr["body"])
 
     def test_failed_pr_keeps_the_state(self):

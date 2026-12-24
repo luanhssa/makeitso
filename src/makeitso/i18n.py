@@ -67,6 +67,8 @@ TEXT = {
         "m_review": "review approved on the current code",
         "m_finding": "finding {ids}",
         "m_findings": "findings {ids}",
+        "m_gate": "gate {ids} passed on the current code",
+        "m_gates": "gates {ids} passed on the current code",
         # PR body
         "task": "Task",
         "verify": "Verify",
@@ -115,6 +117,8 @@ TEXT = {
         "m_review": "revisão aprovada no código atual",
         "m_finding": "o achado {ids}",
         "m_findings": "os achados {ids}",
+        "m_gate": "o portão {ids} aprovado no código atual",
+        "m_gates": "os portões {ids} aprovados no código atual",
         "task": "Tarefa",
         "verify": "Verify",
         "review": "Revisão",

@@ -1,6 +1,6 @@
 ---
 name: art-inspect
-description: Close visual inspection, frame by frame, of everything visual (sprites, animations, effects, icons, screens and interface) before it reaches the user or a pull request. Runs the project's automatic checks, looks at the check images zoomed in, and records the gate. Use whenever an asset or a screen is created or changes, without waiting to be asked.
+description: Close visual inspection, frame by frame, of art and game scenes (sprites, animations, effects, icons, game interface) before it reaches the user or a pull request. Runs the project's automatic checks, looks at the check images zoomed in, and records the gate. Use whenever an asset or a game scene is created or changes, without waiting to be asked. For the screens of an app or a site use ui-inspect.
 argument-hint: <#issue | files or folder of the frames>
 ---
 

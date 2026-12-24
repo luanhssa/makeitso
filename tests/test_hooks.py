@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -6,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from makeitso import __version__, hooks, phases, task, verify
 from makeitso.store import Store
@@ -31,6 +34,7 @@ class HookCase(unittest.TestCase):
         self.gh.add_issue(12, "Barra de vida")
         self.store = Store(self.root, self.gh.adapter())
         self.tree = self.base = TREE
+        self.merged = False
 
     def start(self, risk="medium"):
         self.store.start("#12", risk)
@@ -41,7 +45,8 @@ class HookCase(unittest.TestCase):
     def hook(self, event, session="s1", **payload):
         self.gh.calls.clear()
         out = hooks.run(event, {"cwd": str(self.root), "session_id": session, **payload},
-                        tree_fn=lambda _root: self.tree, base_fn=lambda _root: self.base)
+                        tree_fn=lambda _root: self.tree, base_fn=lambda _root: self.base,
+                        merged_fn=lambda _root, _pr, _base: self.merged)
         self.assertEqual(self.gh.calls, [], "hooks must not touch the network")
         return out
 
@@ -157,6 +162,17 @@ class StopTest(HookCase):
         self.assertIsNone(self.hook("stop"))
 
 
+class StopGateTest(HookCase):
+    def test_open_gate_once_per_code(self):
+        self.start("low")
+        self.change(lambda s: phases.record_review(phases.record_verify(s, TREE, True), TREE, "approved"))
+        with mock.patch.object(hooks, "_open_gates", return_value=["visual"]):
+            self.assertIn("gates not passed on this code: visual", self.hook("stop")["reason"])
+            self.assertIsNone(self.hook("stop"))
+            self.assertIn("missing: gates not passed on the current code: visual",
+                          self.hook("session-start")["hookSpecificOutput"]["additionalContext"])
+
+
 class StopLowRiskTest(HookCase):
     """Low risk with no steps: the phase does not say that work started, the code does."""
 
@@ -178,6 +194,97 @@ class StopLowRiskTest(HookCase):
         self.start("medium")
         self.tree = OTHER
         self.assertIsNone(self.hook("stop"))
+
+
+class DeliveredTest(HookCase):
+    """The pull request of the current task was merged."""
+
+    def setUp(self):
+        super().setUp()
+        self.start("low")
+        self.branch("feat/barra")
+        self.change(self.shipped)
+        self.merged = True
+
+    def shipped(self, s, number=7):
+        s = phases.record_review(phases.record_verify(s, TREE, True), TREE, "approved")
+        s = phases.enter(s, "ship", TREE)[0]
+
+        def fn(st):
+            st["task"]["branch"] = "feat/barra"
+            st["pr"] = {"number": number, "base": "main", "sha": TREE, "at": task.now()}
+        return task.change(s, fn)
+
+    def branch(self, name):
+        (self.root / ".git" / "HEAD").write_text(f"ref: refs/heads/{name}\n", encoding="utf-8")
+
+    def forget(self):
+        path = self.store.task_dir() / "delivered.json"
+        if path.exists():
+            path.unlink()
+
+    def text(self, session="s1"):
+        return self.hook("session-start", session)["hookSpecificOutput"]["additionalContext"]
+
+    def test_open_pr_keeps_the_task(self):
+        self.merged = False
+        self.assertIn("task acme/game#12", self.text())
+        self.assertNotIn("merged", self.text())
+
+    def test_detaches_on_the_delivered_branch_and_on_the_base(self):
+        for name in ("feat/barra", "main"):
+            with self.subTest(name):
+                self.store.start("#12", None)
+                self.forget()
+                self.branch(name)
+                text = self.text()
+                self.assertIn("pull request #7 of acme/game#12 was merged", text)
+                self.assertIn("`makeitso task start acme/game#12`", text)
+                self.assertIsNone(self.store.cached())
+                self.assertIn("no current task in this repo", self.text())
+
+    def test_other_events(self):
+        self.assertIn("was merged", self.hook("post-tool-use", tool_name="Bash")["hookSpecificOutput"]["additionalContext"])
+        self.store.start("#12", None)
+        self.forget()
+        self.assertIsNone(self.hook("stop", "s2"))
+        self.assertIsNone(self.store.cached())
+
+    def test_task_started_again_stays(self):
+        self.text()
+        self.store.start("#12", None)
+        text = self.text("s2")
+        self.assertIn("task acme/game#12", text)
+        self.assertIn("run `makeitso task clear`", text)
+        self.change(lambda s: self.shipped(s, 8))  # delivered again, by another pull request
+        self.assertIn("pull request #8 of acme/game#12 was merged", self.text("s3"))
+
+    def kept(self):
+        text = self.text()
+        self.assertIn("Pull request #7 of this task was merged. If nothing is left", text)
+        self.assertIsNotNone(self.store.cached())
+
+    def test_another_branch_is_kept(self):
+        self.branch("feat/barra-2")
+        self.kept()
+
+    def test_code_after_the_delivery_is_kept(self):
+        self.tree = OTHER
+        self.kept()
+
+    def test_open_step_is_kept(self):
+        self.change(lambda s: task.add_step(s, "dois", [], None))
+        self.kept()
+
+    def test_going_back_is_kept(self):
+        self.change(lambda s: phases.enter(s, "implement", TREE)[0])
+        self.kept()
+
+    def test_unsent_change_is_kept(self):
+        self.gh.down = True
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.change(lambda s: task.set_risk(s, "medium"))
+        self.kept()
 
 
 class PreToolUseTest(HookCase):

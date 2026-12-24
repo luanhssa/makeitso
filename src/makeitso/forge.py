@@ -119,7 +119,7 @@ class GitHubPRs:
 
 def _pr(raw: dict) -> dict:
     return {"number": raw["number"], "url": raw["html_url"], "body": raw.get("body") or "",
-            "title": raw.get("title", "")}
+            "title": raw.get("title", ""), "base": (raw.get("base") or {}).get("ref")}
 
 
 def _cut(data: dict, *keys: str) -> bool:

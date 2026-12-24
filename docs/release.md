@@ -8,5 +8,5 @@ Run before tagging a new version.
    - typing the bare `/makeitso` (without `:makeitso`) runs the makeitso skill. If it stops working, the README
      must point to `/makeitso:makeitso` instead;
    - `/makeitso:refine`, `/makeitso:check`, `/makeitso:feedback`, `/makeitso:qa`, `/makeitso:art`,
-     `/makeitso:art-inspect`, `/makeitso:gd` and `/makeitso:mkt` show up in the skill list;
+     `/makeitso:art-inspect`, `/makeitso:ui-inspect`, `/makeitso:gd` and `/makeitso:mkt` show up in the skill list;
    - the SessionStart hook exits quietly in a repo without `.claude/makeitso.json`.

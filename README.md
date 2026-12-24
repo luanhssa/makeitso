@@ -90,6 +90,8 @@ the style guide, the check commands, where the design and publishing documents l
 - `/makeitso:art` keeps the look and the asset licenses; it calls `art-inspect` before showing anything.
 - `/makeitso:art-inspect` runs the project's visual checks, looks at the images and records the gates whose
   `role` is `art-inspect`.
+- `/makeitso:ui-inspect` opens the changed screens of an app or a site, compares them with the design and the design
+  system, and records the gates whose `role` is `ui-inspect`.
 - `/makeitso:gd` keeps the design document and turns a phase or an idea into epics and stories in the backlog.
 - `/makeitso:mkt` prepares the store page, the launch checklist and the promotion material; it never publishes
   or pays on the user's behalf.
@@ -127,7 +129,7 @@ Low risk skips the brief and plan conditions. Any edit to the code makes verify 
 | implement | a plan with at least one step (not needed for low risk) |
 | verify | every step done |
 | review | `makeitso verify` green on the current code |
-| ship | review approved on the current code, no open findings |
+| ship | review approved on the current code, no open findings, every gate the branch touches passed |
 
 "Current code" is the git tree of the working copy, so committing what was verified keeps it valid and any
 edit makes it stale. If the verify command itself writes files (a formatter, a lockfile), the result is recorded for
@@ -140,8 +142,14 @@ makeitso verify [filter]   # runs verify.command; only the unfiltered run is rec
                            # a green run already recorded for the same code is reused (--force runs again)
 makeitso task review approved|changes
 makeitso task step edit|remove <id>   # the plan changed on the way
-makeitso task clear        # after the merge: this checkout has no current task; the state is kept
+makeitso task clear        # this checkout has no current task; the state is kept
 ```
+
+After the merge there is nothing to do: `ship` records the pull request, and at the next session start, first tool call
+or stop the hook looks for its merge or squash commit in the base branch **as last fetched** and detaches the checkout.
+It only does so on the base branch, or on the delivered branch with the delivered code, with no open step and no unsent
+change; otherwise the task stays and the context says it was merged. A rebase merge has no such commit: use `task clear`.
+A task started again after that is not detached twice for the same pull request.
 
 Offline, commands use the local copy and say so once; the change is sent on the next command that reaches the issue.
 If the issue changed elsewhere meanwhile, commands that write stop and `show`, `next` and `status` still work on the
@@ -158,7 +166,7 @@ it there are no reminders, and the `makeitso` command still works. They read onl
   started in a parent folder (several clones, worktrees below it). The repo comes from the session's current folder,
   or from the file when that folder is in no repo.
 - **Stop**: once, if the last `makeitso verify` failed, if the code changed after it, if steps are done (or, on low
-  risk without steps, the code changed) and verify never ran, or if implementation stopped with steps still open.
+  risk without steps, the code changed) and verify never ran, if implementation stopped with steps still open, or if the review was approved with a gate still open.
 - **PreToolUse**: the first `gh pr create` of a session is turned back with a pointer to `makeitso ship`;
   running it again goes through.
 
