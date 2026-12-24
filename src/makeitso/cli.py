@@ -247,13 +247,15 @@ def _show(args) -> int:
 
 def _next(args) -> int:
     store = args.store_factory(Path.cwd())
-    _print(phases.next_info(store.read(), _tree_or_none(store)), args.format)
+    state, tree = store.read(), _tree_or_none(store)
+    _print(phases.next_info(state, tree, _open_gates(store, state, tree)), args.format)
     return OK
 
 
 def _status(args) -> int:
     store = args.store_factory(Path.cwd())
-    print("\n".join(phases.summary(store.read(), _tree_or_none(store), i18n.language(store.config))))
+    state, tree = store.read(), _tree_or_none(store)
+    print("\n".join(phases.summary(state, tree, i18n.language(store.config), _open_gates(store, state, tree))))
     return OK
 
 
@@ -277,7 +279,7 @@ def _verify(args) -> int:
         print(f"verify {args.filter}: {status} (filtered run, not recorded)")
         return OK if res.ok else FAIL
     before, tree = tree, _tree(store)  # the command may write files (formatter, lockfile): record what it left
-    state = store.save(phases.follow(phases.record_verify(state, tree, res.ok), tree))
+    state = store.save(_follow(store, phases.record_verify(state, tree, res.ok), tree))
     print(f"verify: {status}, recorded for tree {tree[:7]}; full log: {log}")
     if tree != before:
         files = git.changed_between(store.root, before, tree)
@@ -291,7 +293,8 @@ def _verify(args) -> int:
 
 def _task_phase(args) -> int:
     store = args.store_factory(Path.cwd())
-    state, gaps = phases.enter(store.load(), args.phase, _tree_or_none(store))
+    state, tree = store.load(), _tree_or_none(store)
+    state, gaps = phases.enter(state, args.phase, tree, _open_gates(store, state, tree))
     store.save(state)
     print(f"phase {args.phase}")
     if gaps:
@@ -303,7 +306,7 @@ def _task_phase(args) -> int:
 def _task_review(args) -> int:
     store = args.store_factory(Path.cwd())
     tree = _tree(store)
-    state = store.save(phases.follow(phases.record_review(store.load(), tree, args.verdict), tree))
+    state = store.save(_follow(store, phases.record_review(store.load(), tree, args.verdict), tree))
     print(f"review {args.verdict} recorded for tree {tree[:7]}")
     for w in phases.warnings(state, tree):
         print(f"warning: {w}", file=sys.stderr)
@@ -343,7 +346,7 @@ def _task_gate(args) -> int:
     if args.name not in names:
         raise _UsageError(f"no gate {args.name} in the config" + (f" (gates: {', '.join(names)})" if names else ""))
     tree = _tree(store)
-    store.save(ship.record_gate(store.load(), args.name, tree, args.result == "pass", args.note))
+    store.save(_follow(store, ship.record_gate(store.load(), args.name, tree, args.result == "pass", args.note), tree))
     print(f"gate {args.name} {args.result} recorded for tree {tree[:7]}")
     return OK
 
@@ -381,9 +384,15 @@ def _change(args, fn, message: str) -> int:
     return OK
 
 
-def _follow(store, state: dict) -> dict:
+def _follow(store, state: dict, tree: Optional[str] = None) -> dict:
     """Recorded phase follows the evidence (phases.follow)."""
-    return phases.follow(state, _tree_or_none(store))
+    tree = tree or _tree_or_none(store)
+    return phases.follow(state, tree, _open_gates(store, state, tree))
+
+
+def _open_gates(store, state: dict, tree: Optional[str]) -> List[str]:
+    return ship.open_gates(store.config, state, store.root, tree,
+                           lambda: git.base_tree(store.root, store.config.get("base_branch")))
 
 
 def _add(args, key: str, fn) -> int:

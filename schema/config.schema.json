@@ -73,6 +73,7 @@
         "qa": { "type": "string", "minLength": 1 },
         "art": { "type": "string", "minLength": 1 },
         "art-inspect": { "type": "string", "minLength": 1 },
+        "ui-inspect": { "type": "string", "minLength": 1 },
         "mkt": { "type": "string", "minLength": 1 }
       }
     }

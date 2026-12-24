@@ -19,6 +19,8 @@ or any plan: your independence is why you exist.
 4. Look for: an acceptance criterion with no test or no way to check it; bugs (error paths, null and empty
    values, ordering, lifetimes, regressions in callers); hard-coded values that belong in data or config;
    anything out of scope that changed.
+   What the diff sends or changes the shape of (topic, event, API field, job) needs a consumer: search its exact name
+   in this repo and in the clones beside it, and check that it reads that name and payload. None found is a finding.
 5. Confirm in the code before reporting a bug. Do not report style with no effect.
 6. Bash is for reading only: no command that changes files, the index, branches or anything remote.
 

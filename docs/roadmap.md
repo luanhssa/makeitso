@@ -16,7 +16,7 @@ Nothing blocks.
   moves them (`transitions` in the config) and comments the PR link through the Atlassian MCP.
 - **Phases** are free: the phase the evidence reaches is computed, moving forward without the conditions
   records a skip, and going back is always free.
-- **Hooks only remind**: SessionStart gives the current task and next step, Stop warns once about edits after
+- **Hooks only remind**, with one exception: they detach a checkout from a task whose pull request was merged. SessionStart gives the current task and next step, Stop warns once about edits after
   the last verify or an unfinished phase, PreToolUse points `gh pr create` to `makeitso ship`.
 - **`ship`** opens the pull request even when something is missing, and says what is missing in the body.
 - **Skills** hold only judgment; deterministic work stays in the script. Agents: `explorer`, `implementer`,
@@ -42,6 +42,8 @@ Nothing blocks.
     the tokens are the session's starting context, not the plugin. TOON is 18% to 37% smaller than JSON in `show`,
     `next` and `issue show`, but that is under 1% of a session, so it stays the default without being a big saving.
 12. Hook cost in a folder without the config: about 30 ms per call on Windows, half of it starting bash.
+13. Visual gate for apps and sites (`ui-inspect`); an open gate keeps the evidence out of the ship phase.
+14. A merged pull request detaches its checkout from the task, read from the local git history.
 
 ## Next
 
@@ -50,5 +52,4 @@ Nothing blocks.
 
 ## Open questions
 
-- Are reminders enough without locks? So far the stop reminder fired once on its own, about a task already merged
-  that was still the current one.
+- Are reminders enough without locks?

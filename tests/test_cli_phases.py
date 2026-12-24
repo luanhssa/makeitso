@@ -46,6 +46,33 @@ class PhaseCommandsTest(GitRepoCase):
     def next(self):
         return json.loads(self.cli("next")[1])
 
+    def test_ship_waits_for_the_gate(self):
+        git(self.repo, "symbolic-ref", "HEAD", "refs/heads/main")
+        git(self.repo, "add", "-A")
+        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+            "commit", "-q", "-m", "x")
+        git(self.repo, "checkout", "-q", "-b", "feat/tela")
+        self.cfg["gates"] = [{"name": "visual", "paths": ["ui/**"], "role": "ui-inspect"}]
+        self.cli("verify")
+        self.cli("task", "review", "approved")
+        self.assertEqual((self.next()["reached"], self.next()["phase"]), ("ship", "ship"))  # no screen touched
+        self.cli("task", "phase", "implement")
+        self.write("ui/home.txt", "tela\n")  # not committed yet
+        self.cli("verify")
+        self.cli("task", "review", "approved")
+        info = self.next()
+        self.assertEqual((info["reached"], info["phase"]), ("review", "review"))
+        self.assertEqual(info["missing"], ["gates not passed on the current code: visual"])
+        self.assertIn("missing gate visual passed", self.cli("status")[1])
+        self.cli("task", "gate", "visual", "fail")
+        self.assertEqual(self.next()["reached"], "review")
+        self.cli("task", "gate", "visual", "pass")
+        self.assertEqual((self.next()["reached"], self.next()["phase"]), ("ship", "ship"))
+        self.write("ui/home.txt", "outra\n")
+        self.cli("verify")
+        self.cli("task", "review", "approved")
+        self.assertEqual(self.next()["reached"], "review")  # new code, new inspection
+
     def test_verify_pass_moves_evidence(self):
         self.assertEqual(self.next()["reached"], "verify")
         code, out, _ = self.cli("verify")

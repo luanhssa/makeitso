@@ -12,6 +12,9 @@ decision with a trade-off; otherwise decide and give the reason in one line, nam
 On any risk, when the issue claims current behavior ("as already happens in X", "works in the other menus"),
 confirm it in the code before writing the steps. False: the steps add what is missing, and you say so to the user.
 
+The task sends or changes an event, a message or an API field: before the steps, find who consumes it, by its exact
+name (how: "Follow it to the consumer" in `makeitso:review`). No consumer: ask the user before planning on top of it.
+
 ## Steps
 
 Each step is recorded with

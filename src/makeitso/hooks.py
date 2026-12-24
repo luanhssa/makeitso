@@ -5,12 +5,14 @@ means no output. Without .claude/makeitso.json in the repo they return at once.
 """
 from __future__ import annotations
 
+import calendar
 import json
 import re
+import time
 from pathlib import Path
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, List, Optional, Sequence, Tuple
 
-from makeitso import config, git, phases
+from makeitso import config, git, phases, ship
 from makeitso.store import Store
 
 EVENTS = ("session-start", "stop", "pre-tool-use", "post-tool-use")
@@ -31,12 +33,15 @@ RULES = (
 
 
 TreeFn = Callable[[Path], Optional[str]]
+MergedFn = Callable[[Path, dict, str], bool]  # checkout, the pr of the state, the project's base branch
 
 
-def run(event: str, payload: dict, tree_fn: Optional[TreeFn] = None, base_fn: Optional[TreeFn] = None) -> Optional[dict]:
+def run(event: str, payload: dict, tree_fn: Optional[TreeFn] = None, base_fn: Optional[TreeFn] = None,
+        merged_fn: Optional[MergedFn] = None) -> Optional[dict]:
     """Return the JSON Claude Code expects on stdout, or None for no output.
 
-    tree_fn gives the tree of the working copy, base_fn the one where the branch started; tests replace them.
+    tree_fn gives the tree of the working copy, base_fn the one where the branch started,
+    merged_fn says whether the pull request was merged; tests replace them.
     """
     cwd = Path(payload.get("cwd") or ".")
     found = config.find(cwd)
@@ -56,33 +61,75 @@ def run(event: str, payload: dict, tree_fn: Optional[TreeFn] = None, base_fn: Op
         tree_fn = lambda top: git.tree_or_none(top, store.config.get("ignore_dirty", []))
     if base_fn is None:
         base_fn = lambda top: git.base_tree(top, store.config.get("base_branch"))
+    merged_fn = merged_fn or _merged
     if event == "session-start":
         _mark_session(store, payload)
-        return _context("SessionStart", store, tree_fn)
+        return _context("SessionStart", store, tree_fn, base_fn, merged_fn)
     if event == "post-tool-use":
         if not _mark_session(store, payload):
             return None
-        return _context("PostToolUse", store, tree_fn)
+        return _context("PostToolUse", store, tree_fn, base_fn, merged_fn)
     if event == "stop":
-        return _stop(store, payload, tree_fn, base_fn)
+        return _stop(store, payload, tree_fn, base_fn, merged_fn)
     if event == "pre-tool-use":
         return _pre_tool_use(store, payload)
     return None
 
 
-def _context(event_name: str, store: Store, tree_fn) -> dict:
+def _merged(root: Path, pr: dict, base: str) -> bool:
+    day_before = calendar.timegm(time.strptime(pr["at"], "%Y-%m-%dT%H:%M:%SZ")) - 86400  # clocks may differ
+    return git.pr_merged(root, pr["number"], [pr["base"], base],
+                         time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(day_before)))
+
+
+def _delivered(store: Store, state: Optional[dict], tree_fn, merged_fn) -> Tuple[Optional[dict], str]:
+    """Detach the checkout from a task whose pull request was merged. Returns (state still current, what to say).
+
+    Only when nothing can be going on here: the checkout is on the base branch, or on the delivered branch with the
+    delivered code, and no step or change is waiting. Otherwise the task stays and the text says how to clear it.
+    """
+    pr = (state or {}).get("pr")
+    if not pr:
+        return state, ""
+    base = store.config.get("base_branch") or git.Repo(store.root).default_branch(ask_remote=False)
+    if not merged_fn(store.root, pr, base):
+        return state, ""
+    ref = state["task"]["ref"]
+    branch = config.branch(store.root)
+    idle = branch == base or (branch == state["task"].get("branch") and tree_fn(store.root) == pr["sha"])
+    busy = state["phase"] != "ship" or store.pending() or any(not s["done"] for s in state["steps"])
+    if busy or not idle or not store.clear_delivered(pr["number"]):
+        return state, (f"Pull request #{pr['number']} of this task was merged. If nothing is left to do, "
+                       "run `makeitso task clear`.")
+    return None, (f"makeitso: pull request #{pr['number']} of {ref} was merged, so this checkout has no current task "
+                  f"now; `makeitso task start {ref}` brings it back.")
+
+
+def _open_gates(store: Store, state: dict, tree: Optional[str], base_fn) -> List[str]:
+    try:
+        return ship.open_gates(store.config, state, store.root, tree, lambda: base_fn(store.root))
+    except (git.GitError, OSError, KeyError, TypeError, AttributeError):  # the hook does not validate the config
+        return []
+
+
+def _context(event_name: str, store: Store, tree_fn, base_fn, merged_fn) -> dict:
     """Task context for the agent: at session start, or at the first tool call inside the repo."""
-    state = store.cached()
-    if state is None:
+    state, merged = _delivered(store, store.cached(), tree_fn, merged_fn)
+    if state is None and merged:
+        text = merged + "\n" + RULES
+    elif state is None:
         text = "makeitso: no current task in this repo. Start one with `makeitso task start <issue>`.\n" + RULES
     else:
-        info = phases.next_info(state, tree_fn(store.root))
+        tree = tree_fn(store.root)
+        info = phases.next_info(state, tree, _open_gates(store, state, tree, base_fn))
         lines = [f"makeitso: task {info['ref']} \"{state['task']['title']}\", phase {info['phase']}, "
                  f"evidence reaches {info['reached']}."]
         if "next" in info:
             lack = "; ".join(info["missing"]) or "nothing"
             lines.append(f"Next phase: {info['next']}; missing: {lack}.")
         lines += [f"Warning: {w}." for w in info["warnings"]]
+        if merged:
+            lines.append(merged)
         lines.append(RULES)
         text = "\n".join(lines)
     if event_name == "PostToolUse":  # the session may be in a folder above the repo
@@ -115,10 +162,11 @@ def _mark_session(store: Store, payload: dict) -> bool:
 
 
 def stop_reminders(state: dict, tree: Optional[str],
-                   base: Callable[[], Optional[str]] = lambda: None) -> List[Tuple[str, str]]:
+                   base: Callable[[], Optional[str]] = lambda: None, gates: Sequence[str] = ()) -> List[Tuple[str, str]]:
     """(signature, message) pairs. The signature changes only when the situation does.
 
-    base gives the tree where the branch started; it is called only when needed.
+    base gives the tree where the branch started; it is called only when needed. gates: the project gates
+    still open on this code.
     """
     out = []
     pos = phases.PHASES.index(state["phase"])
@@ -135,6 +183,9 @@ def stop_reminders(state: dict, tree: Optional[str],
         start = base()
         if start and start != tree:
             out.append(("no-verify", "the code changed and `makeitso verify` never ran"))
+    if gates and phases.review_current(state, tree):
+        names = ",".join(gates)
+        out.append((f"gates:{names}:{tree}", f"gates not passed on this code: {names}"))
     if state["phase"] == "implement":
         open_steps = [s["id"] for s in state["steps"] if not s["done"]]
         done = len(state["steps"]) - len(open_steps)
@@ -145,13 +196,15 @@ def stop_reminders(state: dict, tree: Optional[str],
     return out
 
 
-def _stop(store: Store, payload: dict, tree_fn, base_fn) -> Optional[dict]:
+def _stop(store: Store, payload: dict, tree_fn, base_fn, merged_fn) -> Optional[dict]:
     if payload.get("stop_hook_active"):
         return None
-    state = store.cached()
+    state, _ = _delivered(store, store.cached(), tree_fn, merged_fn)
     if state is None:
         return None
-    pending = _unwarned(store, payload, stop_reminders(state, tree_fn(store.root), lambda: base_fn(store.root)))
+    tree = tree_fn(store.root)
+    pending = _unwarned(store, payload, stop_reminders(state, tree, lambda: base_fn(store.root),
+                                                       _open_gates(store, state, tree, base_fn)))
     if not pending:
         return None
     reason = "makeitso reminder: " + "; ".join(pending) + ". Fix it, or stop again if this is intended."

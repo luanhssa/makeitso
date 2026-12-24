@@ -16,9 +16,24 @@ Starts only with `makeitso verify` green for the current code (`makeitso next` s
   nothing outside the steps changed (files, renames, extra "improvements"); no debug output left behind.
 - Look for what was not foreseen and what was left out: error paths, empty and null values, callers of changed
   code.
+- Follow what crosses a boundary (below) to who receives it.
 - Apply the project's own definition of done: the file in `done` of `.claude/makeitso.json`, or the one its
   CLAUDE.md, AGENTS.md or a role file points to.
 - Confirm in the code before reporting a bug. Do not report style with no effect.
+
+## Follow it to the consumer
+
+For everything the diff sends, publishes or changes the shape of (topic or queue message, analytics event, push,
+webhook, API field, job, feature flag), find who receives it, not only who sends it:
+
+- Search the exact name (topic, event, route, field) in this repo and in the others you can read: the clones beside it,
+  the infra and contract repos, `gh search code`. The name in the config of each environment counts too.
+- Read the consumer: it listens to that name, in that environment, and accepts that payload (fields, types, required
+  ones, version). Compare with what the diff really sends.
+- Cite it as repo and `file:line`. A producer's own test, a mock or a document does not prove there is a consumer.
+- No consumer found: record a finding (`major`; `blocker` when a criterion depends on it) and ask the user who
+  consumes it. Not being able to read the other repo is also a finding, never an assumption.
+- The other way too: a new consumer needs someone who really sends that name.
 
 ## Independent review (high risk only)
 

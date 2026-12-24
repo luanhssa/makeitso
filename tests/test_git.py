@@ -138,6 +138,38 @@ class BaseTreeTest(GitRepoCase):
         self.assertFalse([c for c in run.call_args_list if "ls-remote" in c.args[0]])
 
 
+class PrMergedTest(GitRepoCase):
+    SINCE = "2020-01-01T00:00:00Z"
+
+    def base(self, *subjects):
+        for text in subjects:
+            git(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+                "commit", "-q", "--allow-empty", "-m", text)
+        git(self.repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+
+    def merged(self, number, bases=("main",), since=SINCE):
+        return mgit.pr_merged(self.repo, number, bases, since)
+
+    def test_squash_and_merge_commits(self):
+        self.base("feat: barra (#7)", "Merge pull request #12 from acme/feat/x")
+        self.assertTrue(self.merged(7))
+        self.assertTrue(self.merged(12))
+        self.assertTrue(self.merged(7, ("feat/pai", "main")))  # the base of a stacked PR may be gone
+        self.assertFalse(self.merged(1))
+        self.assertFalse(self.merged(7, ("develop",)))
+
+    def test_a_citation_is_not_a_merge(self):
+        self.base("fix: follow up of #7 (#8)", "fix: x (#9)\n\nafter (#7)", "feat: y (#70)", "revert (#7) for now")
+        self.assertFalse(self.merged(7))
+
+    def test_only_after_the_delivery(self):
+        self.base("feat: barra (#7)")
+        self.assertFalse(self.merged(7, since="2099-01-01T00:00:00Z"))
+
+    def test_no_repository(self):
+        self.assertFalse(mgit.pr_merged(self.repo / "nope", 7, ["main"], self.SINCE))
+
+
 class OriginTest(GitRepoCase):
     def test_owner_and_name(self):
         repo = mgit.Repo(self.repo)

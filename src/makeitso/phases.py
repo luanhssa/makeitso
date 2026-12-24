@@ -5,7 +5,7 @@ missing, so `next` can point the way and `task phase` can warn and record a skip
 """
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from typing import List, Optional, Sequence, Tuple, Union
 
 from makeitso import i18n, task
 
@@ -13,12 +13,15 @@ PHASES = task.PHASES
 FAILS_WARN = 2    # verify failures in a row
 CYCLES_WARN = 2   # review rounds that asked for changes
 
-# A missing condition: (code, ids). Codes: brief, plan, steps, verify, review, findings.
-Missing = Tuple[str, List[int]]
+# A missing condition: (code, ids). Codes: brief, plan, steps, verify, review, findings, gates (ids: their names).
+Missing = Tuple[str, List[Union[int, str]]]
 
 
-def missing(state: dict, phase: str, tree: Optional[str]) -> List[Missing]:
-    """What the state lacks to enter `phase`. Empty means the phase can be entered."""
+def missing(state: dict, phase: str, tree: Optional[str], gates: Sequence[str] = ()) -> List[Missing]:
+    """What the state lacks to enter `phase`. Empty means the phase can be entered.
+
+    gates: names of the project gates still open on this code (ship.open_gates).
+    """
     low = state["task"]["risk"] == "low"
     out: List[Missing] = []
     if phase == "plan" and not low and "brief" not in state:
@@ -37,29 +40,31 @@ def missing(state: dict, phase: str, tree: Optional[str]) -> List[Missing]:
         open_findings = [f["id"] for f in state["findings"] if f["status"] == "open"]
         if open_findings:
             out.append(("findings", open_findings))
+        if gates:
+            out.append(("gates", list(gates)))
     return out
 
 
 PLANNING = ("brief", "plan")
 
 
-def _gaps(state: dict, phase: str, tree: Optional[str]) -> List[Missing]:
+def _gaps(state: dict, phase: str, tree: Optional[str], gates: Sequence[str] = ()) -> List[Missing]:
     """Like `missing`, but a recorded skip over `phase` waives its planning conditions.
 
     A task adopted mid-way (a branch started outside the flow) jumps over brief and plan on purpose;
-    conditions about the code (steps, verify, review, findings) still count.
+    conditions about the code (steps, verify, review, findings, gates) still count.
     """
     pos = PHASES.index(phase)
     skipped = any(PHASES.index(s["from"]) < pos <= PHASES.index(s["to"]) for s in state["skips"])
-    gaps = missing(state, phase, tree)
+    gaps = missing(state, phase, tree, gates)
     return [m for m in gaps if m[0] not in PLANNING] if skipped else gaps
 
 
-def reached(state: dict, tree: Optional[str]) -> str:
+def reached(state: dict, tree: Optional[str], gates: Sequence[str] = ()) -> str:
     """The furthest phase whose conditions, and those of every phase before it, are met."""
     last = PHASES[0]
     for phase in PHASES[1:]:
-        if _gaps(state, phase, tree):
+        if _gaps(state, phase, tree, gates):
             break
         last = phase
     return last
@@ -97,6 +102,7 @@ def describe(m: Missing) -> str:
         "verify": "verify green on the current code",
         "review": "review approved on the current code",
         "findings": "findings open: " + ",".join(map(str, ids)),
+        "gates": "gates not passed on the current code: " + ",".join(map(str, ids)),
     }[code]
 
 
@@ -111,6 +117,7 @@ def describe_text(m: Missing, lang: str = "en") -> str:
         "verify": i18n.t(lang, "m_verify"),
         "review": i18n.t(lang, "m_review"),
         "findings": i18n.t(lang, "m_finding" if one else "m_findings", ids=nums),
+        "gates": i18n.t(lang, "m_gate" if one else "m_gates", ids=nums),
     }[code]
 
 
@@ -120,19 +127,19 @@ def _join(lang: str, items: List[str]) -> str:
     return ", ".join(items[:-1]) + i18n.t(lang, "and") + items[-1]
 
 
-def next_info(state: dict, tree: Optional[str]) -> dict:
+def next_info(state: dict, tree: Optional[str], gates: Sequence[str] = ()) -> dict:
     """For agents: where the task is, how far the evidence goes, and what the next phase lacks."""
-    top = reached(state, tree)
+    top = reached(state, tree, gates)
     info = {"ref": state["task"]["ref"], "phase": state["phase"], "reached": top}
     if top != PHASES[-1]:
         nxt = PHASES[PHASES.index(top) + 1]
         info["next"] = nxt
-        info["missing"] = [describe(m) for m in _gaps(state, nxt, tree)]
+        info["missing"] = [describe(m) for m in _gaps(state, nxt, tree, gates)]
     info["warnings"] = warnings(state, tree)
     return info
 
 
-def summary(state: dict, tree: Optional[str], lang: str = "en") -> List[str]:
+def summary(state: dict, tree: Optional[str], lang: str = "en", gates: Sequence[str] = ()) -> List[str]:
     """For the user, in the project language: a few short lines."""
     t = state["task"]
     x = lambda key, **kw: i18n.t(lang, key, **kw)
@@ -150,10 +157,10 @@ def summary(state: dict, tree: Optional[str], lang: str = "en") -> List[str]:
     open_b = sum(b["status"] == "open" for b in state["bugs"])
     if open_f or open_b:
         lines.append(x("s_open_counts", findings=open_f, bugs=open_b))
-    top = reached(state, tree)
+    top = reached(state, tree, gates)
     if top != PHASES[-1]:
         nxt = PHASES[PHASES.index(top) + 1]
-        gaps = _gaps(state, nxt, tree)
+        gaps = _gaps(state, nxt, tree, gates)
         lines.append(x("s_next", phase=i18n.PHASE[lang][nxt],
                        missing=_join(lang, [describe_text(m, lang) for m in gaps])))
     else:
@@ -170,12 +177,12 @@ def _check_text(lang: str, rec: Optional[dict], tree: Optional[str], key: str, g
 
 # --- changes -------------------------------------------------------------------
 
-def enter(state: dict, phase: str, tree: Optional[str]) -> Tuple[dict, List[Missing]]:
+def enter(state: dict, phase: str, tree: Optional[str], gates: Sequence[str] = ()) -> Tuple[dict, List[Missing]]:
     """Move to `phase`. Going forward without its conditions, or those of a phase jumped over, records a skip."""
     if phase not in PHASES:
         raise task.TaskError(f"no phase {phase}")
     path = PHASES[PHASES.index(state["phase"]) + 1:PHASES.index(phase) + 1]  # empty when going back
-    gaps = [m for step in path for m in missing(state, step, tree)]
+    gaps = [m for step in path for m in missing(state, step, tree, gates)]
 
     def fn(s):
         if gaps:
@@ -185,7 +192,7 @@ def enter(state: dict, phase: str, tree: Optional[str]) -> Tuple[dict, List[Miss
     return task.change(state, fn), gaps
 
 
-def follow(state: dict, tree: Optional[str]) -> dict:
+def follow(state: dict, tree: Optional[str], gates: Sequence[str] = ()) -> dict:
     """Move the recorded phase forward to where the work is, never back and never past a missing condition.
 
     The phase follows the evidence: a brief or steps mean plan, a finished step implement, every step done
@@ -206,7 +213,7 @@ def follow(state: dict, tree: Optional[str]) -> dict:
     pos = PHASES.index(state["phase"])
     best = None
     for phase in PHASES[pos + 1:PHASES.index(target) + 1]:
-        if _gaps(state, phase, tree):
+        if _gaps(state, phase, tree, gates):
             break
         best = phase
     if best is None:

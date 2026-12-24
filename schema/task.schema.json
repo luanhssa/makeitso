@@ -65,6 +65,18 @@
         "cycles": { "type": "integer", "minimum": 0 }
       }
     },
+    "pr": {
+      "type": "object",
+      "required": ["number", "base", "sha", "at"],
+      "additionalProperties": false,
+      "description": "The pull request of the last makeitso ship.",
+      "properties": {
+        "number": { "type": "integer", "minimum": 1 },
+        "base": { "type": "string", "minLength": 1 },
+        "sha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$", "description": "git tree of the pushed commit" },
+        "at": { "type": "string", "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$" }
+      }
+    },
     "findings": {
       "type": "array",
       "items": {

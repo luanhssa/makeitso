@@ -6,9 +6,10 @@ into the command output, and the task moves to the ship phase, recording the ski
 from __future__ import annotations
 
 import re
-from typing import List, Optional
+from pathlib import Path
+from typing import Callable, List, Optional
 
-from makeitso import i18n, phases, task
+from makeitso import git, i18n, phases, task
 from makeitso.globs import path_matcher
 
 START = "<!-- makeitso:pr -->"
@@ -37,6 +38,20 @@ def pending_gates(cfg: dict, state: dict, changed: List[str], tree: str) -> List
         why = "never ran" if rec is None else ("failed" if not rec["ok"] else "ran on other code")
         out.append({"name": gate["name"], "role": gate.get("role", ""), "files": hits, "why": why})
     return out
+
+
+def open_gates(cfg: dict, state: dict, root: Path, tree: Optional[str],
+               base: Callable[[], Optional[str]]) -> List[str]:
+    """Names of the gates still pending on the working copy, uncommitted files included.
+
+    base gives the tree where the branch started; it is called only when the config has gates.
+    """
+    if not cfg.get("gates") or not tree:
+        return []
+    start = base()
+    if not start:
+        return []
+    return [g["name"] for g in pending_gates(cfg, state, git.changed_between(root, start, tree), tree)]
 
 
 def record_gate(state: dict, name: str, tree: str, ok: bool, note: Optional[str]) -> dict:
@@ -143,7 +158,7 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
     dirty = [f for f in repo.dirty_files() if not ignored(f)]
 
     # The PR body shows the state as it will be saved, skip of this ship included.
-    new_state, _ = phases.enter(state, "ship", head_tree) if state["phase"] != "ship" else (state, [])
+    new_state, _ = phases.enter(state, "ship", head_tree, [g["name"] for g in gates]) if state["phase"] != "ship" else (state, [])
     new_state = task.change(new_state, lambda s: s["task"].__setitem__("branch", branch))
 
     ref = state["task"]["ref"]
@@ -161,6 +176,9 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
         pr = prs.update(pr["number"], compose(content, sect), title)
         created = False
 
+    # What the hooks need to see, without the network, that this delivery was merged.
+    shipped = {"number": pr["number"], "base": pr.get("base") or base, "sha": head_tree, "at": task.now()}
+    new_state = task.change(new_state, lambda s: s.__setitem__("pr", shipped))
     store.save(new_state)  # only now: a push or PR that failed leaves the phase as it was
 
     missing = [phases.describe(m) for m in phases.missing(state, "ship", head_tree)]

@@ -60,18 +60,23 @@ purpose.
    no longer needed: `makeitso task step remove <id>`, never a false `done`); one that changes architecture or
    scope goes to the user; a failed check goes back to it with only the failing lines.
 5. **Verify.** `makeitso verify` with no filter. This is your independent proof.
-6. **Review.** Follow `makeitso:review`. At most 2 cycles of findings, then take it to the user.
-7. **Ship.** Write the PR body to a temporary file in the project language (`language` in the config, default English):
+6. **Look** (required on any risk when the change can be seen). Screens of an app or a site: `/makeitso:ui-inspect`;
+   art and game scenes: `/makeitso:art-inspect`. Do it without being asked, even when no gate in the config covers
+   the files; then suggest the gate to the user once. A gate that did not pass keeps `makeitso next` out of ship.
+7. **Review.** Follow `makeitso:review`. At most 2 cycles of findings, then take it to the user. A fix that changes
+   a screen goes back to 6 for that screen.
+8. **Ship.** Write the PR body to a temporary file in the project language (`language` in the config, default English):
    **Problem**, **What changed** (up to 5 lines), **How to validate** (3 to 6 lines); for `pt-BR`, **Problema**,
    **O que mudou**, **Como validar**; or the repo's PR template, and the language its rules ask for, if it has
    them. Never mention makeitso in the title or body: it is for agents only. Then
    `makeitso ship --title "<type>: <summary>" --body-file <file>`, with the title in the language the repo's rules
    ask for in PRs and commits (no rule: that of its last merged PRs); it pushes, adds the closing line and
    its status in a hidden HTML comment, and lists what is missing. A `next` in the report (Jira): do it with the Atlassian MCP. A missing gate: run the role skill its `role` names
-   (`/makeitso:art-inspect`, `/makeitso:qa`), which records it, or ask the user.
-8. **Report** to the user in up to 8 lines: PR link, verify result, findings accepted and refused, how to
-   validate. `makeitso status` gives the summary lines. Once the PR is merged, `makeitso task clear` detaches the
-   checkout from the task.
+   (`/makeitso:ui-inspect`, `/makeitso:art-inspect`, `/makeitso:qa`), which records it, or ask the user. Before `ship`, not after:
+   with a visual gate missing, ship only if the user agreed.
+9. **Report** to the user in up to 8 lines: PR link, verify result, findings accepted and refused, how to
+   validate. `makeitso status` gives the summary lines. Once the PR is merged and fetched, the checkout
+   leaves the task on its own; `makeitso task clear` does it by hand.
 
 If the user reports a problem after delivery, ask one question about how they reproduced it before digging.
 PR comments: `/makeitso:feedback`.

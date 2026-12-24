@@ -126,6 +126,21 @@ class Store:
             _remove(self._known_path(ref))
         return ref
 
+    def clear_delivered(self, number: int) -> bool:
+        """clear, once for each checkout and pull request: a task started again after its merge stays."""
+        path = self.task_dir() / "delivered.json"
+        done = _read_json(path)
+        here = _short_hash(_path_id(self.root))
+        if done.get(here) == number:
+            return False
+        _write(path, json.dumps({**done, here: number}))
+        self.clear()
+        return True
+
+    def pending(self) -> bool:
+        """Whether the current task has a local change that has not reached the issue."""
+        return bool(self._read_cache(self.current()).get("pending"))
+
     def _repo_id(self) -> str:
         """Same for every worktree of a repo: its shared git folder."""
         return _path_id(configmod.common_dir(self.root) or self.root)
