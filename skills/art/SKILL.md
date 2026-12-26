@@ -41,5 +41,5 @@ Input: `$ARGUMENTS`. Empty: list the assets missing for the current task (`makei
 
 ## Hand-off
 
-End, in Portuguese, with what was produced, what is pending (with an owner) and what needs a decision from the
+End, in the user's language, with what was produced, what is pending (with an owner) and what needs a decision from the
 user.

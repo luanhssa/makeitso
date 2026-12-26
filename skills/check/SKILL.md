@@ -7,7 +7,7 @@ argument-hint: <#issue | PR number or URL | empty for the current branch>
 # Check
 
 Input: `$ARGUMENTS`; empty means the current branch. You implement nothing. Find out where the work is, what is
-still undefined and which phase it enters. Talk to the user in Brazilian Portuguese.
+still undefined and which phase it enters. Talk to the user in their language.
 
 Until step 5 nothing changes: no code, commit, branch, issue, PR or task state. Never discard code (`reset`,
 `checkout --`, `stash`, deleting files) without a yes for that action.

@@ -7,7 +7,8 @@ argument-hint: <#issue | URL | APP-123>
 # Refine
 
 Input: `$ARGUMENTS` (empty: ask which issue and stop). Leave the issue ready to build: whoever picks it up should
-not need to ask the basics. No code, no branch. Talk to the user in Brazilian Portuguese.
+not need to ask the basics. No code, no branch. Talk to the user in their
+language.
 
 ## 1. Read the minimum
 
@@ -43,8 +44,8 @@ blocking or not. Never invent.
 
 ## 4. Verdict and record
 
-Verdict in one line with the reason: **PRONTA**, **PRECISA DE AJUSTE** (non-blocking open question) or
-**BLOQUEADA** (blocking question, contradiction or an issue to split).
+Verdict in one line with the reason, worded in the language you write in: **ready**, **needs adjustment**
+(non-blocking open question) or **blocked** (blocking question, contradiction or an issue to split).
 
 Record the brief: `makeitso task start <ref>` (it starts at intake and creates no branch), then
 `makeitso task brief --goal "..." --criterion "..." --out "..."`. Assumptions and open questions go into the

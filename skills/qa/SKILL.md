@@ -39,6 +39,6 @@ need it to decide.
 
 ## Report
 
-To the user, in Portuguese: the criteria table with evidence, the bugs recorded, the questions only they can
-answer, and one verdict line: **APROVADA**, **APROVADA COM RESSALVAS** (list them) or **REPROVADA** (an open
-blocker). A rejected delivery goes back to implement with the bug ids.
+To the user, in their language: the criteria table with evidence, the bugs recorded, the questions only they can
+answer, and one verdict line: **approved**, **approved with reservations** (list them) or **rejected** (an open
+blocker), worded in that language. A rejected delivery goes back to implement with the bug ids.
