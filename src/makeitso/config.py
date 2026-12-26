@@ -54,6 +54,14 @@ def in_repo(start: Path) -> bool:
     return any((folder / ".git").exists() for folder in [here, *here.parents])
 
 
+def below(start: Path) -> List[Path]:
+    """Folders right under start that have a config, for someone who is one level above the repos."""
+    try:
+        return sorted(f for f in start.resolve().iterdir() if (f / CONFIG_PATH).is_file())
+    except OSError:
+        return []
+
+
 def git_dir(root: Path) -> Optional[Path]:
     """The checkout's git folder: root/.git, or the folder a worktree's .git file points to."""
     dot = root / ".git"

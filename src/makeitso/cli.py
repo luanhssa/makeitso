@@ -15,6 +15,7 @@ from makeitso.store import ConflictError, NoTaskError, Store
 MIN_PYTHON = (3, 9)
 FORMATS = ("toon", "json")
 FORMAT_ENV = "MAKEITSO_FORMAT"
+NAMED = 5  # folders an error names before "and N more"
 
 # Exit codes
 OK, FAIL, USAGE, CONFLICT, UNREACHABLE = 0, 1, 2, 3, 4
@@ -200,23 +201,31 @@ class _UsageError(Exception):
     pass
 
 
+class _NoConfigError(_UsageError):
+    """No .claude/makeitso.json applies to the current folder."""
+
+
 def _err(exc: Exception, code: int) -> int:
     print(f"makeitso: {exc}", file=sys.stderr)
     return code
 
 
 def _no_config(start: Path) -> str:
-    msg = f"no {config.CONFIG_PATH.as_posix()} in this repo"
+    msg = f"no {config.CONFIG_PATH.as_posix()} in this {'repo' if config.in_repo(start) else 'folder'}"
     ref = git.remote_ref_with(start, config.CONFIG_PATH.as_posix())
     if ref:
         msg += f"; it exists on {ref}: update this checkout or create a worktree from {ref}"
+    below = config.below(start)
+    if below:
+        more = f" and {len(below) - NAMED} more" if len(below) > NAMED else ""
+        msg += f"; run it from a repo that has one: {', '.join(p.as_posix() for p in below[:NAMED])}{more}"
     return msg
 
 
 def _store(start: Path) -> Store:
     found = config.find(start)
     if found is None:
-        raise _UsageError(_no_config(start))
+        raise _NoConfigError(_no_config(start))
     path, root = found
     cfg, errors = config.check(path)
     if errors:
@@ -240,7 +249,13 @@ def _config_check(args: argparse.Namespace) -> int:
 
 
 def _issue_show(args) -> int:
-    info = args.store_factory(Path.cwd()).backlog.issue(args.ref)
+    try:
+        source = args.store_factory(Path.cwd()).backlog
+    except _NoConfigError:
+        source = backlog.from_ref(args.ref)  # a full reference needs no config to be read
+        if source is None:
+            raise
+    info = source.issue(args.ref)
     if not args.body:
         info.pop("body", None)
     _print(info, args.format)

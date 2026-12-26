@@ -63,3 +63,9 @@ def from_config(cfg: dict) -> Backlog:
         b = cfg["backlog"]
         return Jira(b["site"], b["project"], b.get("transitions"))
     raise BacklogError(f"backlog '{kind}' is not supported yet")
+
+
+def from_ref(ref: str) -> Optional[Backlog]:
+    """Adapter to read an issue whose ref already says where it is (owner/repo#12 or its URL), else None."""
+    from makeitso.backlog import github
+    return github.GitHub() if github.names_repo(ref) else None

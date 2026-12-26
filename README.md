@@ -41,7 +41,8 @@ Needs Python 3.9 or newer as `python3`, `python` or `py -3`. Set `MAKEITSO_PYTHO
 
 ## Project config
 
-Each repo opts in with `.claude/makeitso.json`. Without it, the plugin does nothing in that repo.
+Each repo opts in with `.claude/makeitso.json`. Without it, the plugin does nothing in that repo; only
+`makeitso issue show` still reads an issue by its full reference (`owner/repo#12` or the URL), from any folder.
 
 ```json
 {

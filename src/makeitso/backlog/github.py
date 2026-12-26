@@ -66,6 +66,12 @@ def nodes(data: Any, *keys: str) -> list:
     return [n for n in dig(data, *keys, "nodes") or [] if n]
 
 
+def names_repo(ref: str) -> bool:
+    """Whether ref says its repository: owner/repo#12 or an issue URL, not #12."""
+    m = REF_RE.match(ref.strip())
+    return bool(m and (m.group("u_repo") or m.group("repo")))
+
+
 def current_repo() -> str:
     try:
         out = subprocess.run(
