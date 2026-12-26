@@ -40,5 +40,5 @@ project of `backlog.project`, with the epic as its parent. Do not create tasks: 
 
 ## Hand-off
 
-End, in Portuguese, with what changed in the design document, the issues created (links), the assumptions made
+End, in the user's language, with what changed in the design document, the issues created (links), the assumptions made
 and the next command (`/makeitso:refine <story>`).

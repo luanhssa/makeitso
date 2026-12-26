@@ -115,6 +115,12 @@ class ReferencesTest(unittest.TestCase):
                 with self.subTest(path.relative_to(ROOT).as_posix()):
                     self.assertIn("Atlassian MCP", " ".join(text.split()))
 
+    def test_no_fixed_chat_language(self):
+        # The plugin is public: the chat follows the user, and what is published the project's language.
+        for path in documents():
+            with self.subTest(path.relative_to(ROOT).as_posix()):
+                self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?i)portuguese|english only|APROVAD|PRONTA|BLOQUEAD")
+
     def test_plugin_names_exist(self):
         names = {p.parent.name for p in SKILLS} | {p.stem for p in AGENTS}
         for path in documents():

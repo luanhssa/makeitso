@@ -9,8 +9,8 @@ argument-hint: <#issue | URL | APP-123 | empty to continue>
 Input: `$ARGUMENTS`. Empty: continue the current task (the session context says which); none either: ask which issue and stop.
 
 You judge: question, decide, plan and review. Agents do the volume work. The state lives in the issue and is
-changed only through the `makeitso` CLI; never keep your own state files. Talk to the user in Brazilian
-Portuguese; keep agent prompts in short English.
+changed only through the `makeitso` CLI; never keep your own state files. Talk to the user in their
+language; keep agent prompts in short English.
 
 ## Rules
 

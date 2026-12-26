@@ -54,5 +54,5 @@ The gate is tied to the current code: a commit after it needs a new look, only a
 Never record `pass` for a screen you did not open. If it cannot run here (no device, login, backend down), record
 `fail` with the reason and ask the user how to go on.
 
-Then show the user, in Portuguese, the screenshots beside the design, what you checked and what still depends on
+Then show the user, in their language, the screenshots beside the design, what you checked and what still depends on
 their eye.

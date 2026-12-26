@@ -37,5 +37,5 @@ Input: `$ARGUMENTS`. Empty: show the state of the launch checklist and the next 
 
 ## Hand-off
 
-End, in Portuguese, with the state of the checklist, what is ready for the user to do, and what depends on
+End, in the user's language, with the state of the checklist, what is ready for the user to do, and what depends on
 another front (art, build).

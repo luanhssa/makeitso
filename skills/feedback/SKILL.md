@@ -6,8 +6,8 @@ argument-hint: <PR number or URL | empty for the current branch's PR>
 
 # Feedback
 
-Input: `$ARGUMENTS`; empty means the current branch's PR. No PR: say so and stop. Talk to the user in Brazilian
-Portuguese; answer reviewers in the PR's language.
+Input: `$ARGUMENTS`; empty means the current branch's PR. No PR: say so and stop. Talk to the user in their
+language; answer reviewers in the PR's language.
 
 ## 1. Gather by command
 

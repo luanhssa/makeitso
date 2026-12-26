@@ -45,5 +45,5 @@ For each gate whose `role` is `art-inspect` and whose paths the branch touches:
 `makeitso task gate <name> pass|fail --note "<what was checked, with which commands; what you saw>"`.
 The gate is tied to the current code: a commit after it needs a new inspection.
 
-Only after a pass, show it to the user, in Portuguese, with before and after images. Say what you checked and
+Only after a pass, show it to the user, in their language, with before and after images. Say what you checked and
 what still depends on their eye (taste, pose, reading in motion).
