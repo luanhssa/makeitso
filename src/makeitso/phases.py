@@ -13,6 +13,8 @@ from makeitso import i18n, task
 PHASES = task.PHASES
 FAILS_WARN = 2    # verify failures in a row
 CYCLES_WARN = 2   # review rounds that asked for changes
+REFUSED_WARN = 2  # results the user refused, with the same method
+SAME_WARN = 3     # tries in a row that did not improve the result, with the same method
 
 # A missing condition: (code, ids). Codes: brief, plan, steps, verify, review, findings, gates (ids: their names).
 Missing = Tuple[str, List[Union[int, str]]]
@@ -89,8 +91,23 @@ def warnings(state: dict, tree: Optional[str]) -> List[str]:
     r = state.get("review")
     if r and r.get("cycles", 0) >= CYCLES_WARN and r["verdict"] == "changes":
         out.append(f"review asked for changes {r['cycles']} times: talk to the user before another round")
+    out += attempt_warnings(state)
     if tree is None:
         out.append("not a git repository: verify and review can't be matched to the code")
+    return out
+
+
+def attempt_warnings(state: dict) -> List[str]:
+    out = []
+    in_use = {e["item"]: e for e in state.get("attempts", [])}  # the last method of each item
+    for e in in_use.values():
+        if e.get("accepted"):
+            continue
+        why = f"refused {e['refused']} times" if e["refused"] >= REFUSED_WARN else \
+            f"no better after {e['same']} tries" if e["same"] >= SAME_WARN else ""
+        if why:
+            out.append(f"{e['item']}: {why} with the same method ({e['method']}): stop. Say the cause, change the "
+                       "method or take 2 or 3 options side by side to the user; not another touch-up")
     return out
 
 
@@ -176,6 +193,11 @@ def summary(state: dict, tree: Optional[str], lang: str = "en", gates: Sequence[
         missed = Counter(d["missed_by"] for d in by_user if d.get("missed_by"))
         lines.append(x("s_by_user", n=len(by_user)) + "".join(
             ", " + x("s_missed", name=name, n=n) for name, n in missed.items()))
+    tries = Counter()
+    for e in state.get("attempts", []):
+        tries[e["item"]] += e["tries"]
+    if tries:
+        lines.append(x("s_attempts", counts=", ".join(f"{item} {n}" for item, n in tries.items())))
     lines += [x("s_unchecked", name=g["name"], note=g.get("note", "")) for g in state["gates"] if g.get("unchecked")]
     top = reached(state, tree, gates)
     if top != PHASES[-1]:

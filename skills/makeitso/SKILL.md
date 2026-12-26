@@ -21,6 +21,8 @@ language; keep agent prompts in short English.
 - Agent prompts are minimal: paths, step ids and the request. Nothing from the conversation.
 - Search and reading of large material go to `makeitso:explorer`; edits go to `makeitso:implementer`, except
   trivial ones (see `makeitso:triage`: one file plus its test, up to ~30 changed lines), which you make yourself.
+- After fixing one part, look at what is next to it. A defect your fix caused is yours to fix now; never report it as
+  a side effect.
 - Never use `Explore` or `general-purpose` in this flow.
 - The project's own rules (CLAUDE.md, AGENTS.md, files listed in `.claude/makeitso.json` under `roles`) win over
   this skill where they are stricter.
@@ -29,6 +31,11 @@ language; keep agent prompts in short English.
 
 Even mid-phase, stop when:
 - `makeitso verify` fails twice in a row;
+- the user refuses the same item twice, or three tries in a row do not improve it (art, tuning, anything judged by eye
+  or by trial). Count each try with
+  `makeitso task attempt "<item>" --method "<how>" --result refused|same|better|accepted`; it warns at the limit.
+  Then say the cause and change the method, or take 2 or 3 options side by side to the user. Never another touch-up of
+  the same kind;
 - the plan does not fit the real code and the way out changes architecture or scope;
 - the change touches what `git revert` cannot undo (files outside git, accounts, external services, user data)
   or secrets;

@@ -26,6 +26,12 @@ Input: `$ARGUMENTS`. Empty: list the assets missing for the current task (`makei
 - **Inspect before showing**: every asset or screen created or changed goes through `/makeitso:art-inspect`
   (you call it) before it reaches the user or a pull request. A frame made from a reference changes only the
   part that moves; the rest is the reference, pixel for pixel.
+- **Stop retouching**: count each try with
+  `makeitso task attempt "<asset>" --method "<how>" --result refused|same|better|accepted`. Two refusals by the user, or
+  three tries in a row with no improvement: stop, say the cause, and change the method (another tool, model, reference)
+  or bring 2 or 3 options side by side.
+- **Look around the fix**: changing one part can break the ones it touches. Look at them before showing; a defect the
+  fix caused is fixed, not reported as a side effect.
 - Choosing a style, buying an asset pack or hiring an artist belongs to the user: bring 2 or 3 options with a
   visual example, cost and your recommendation.
 

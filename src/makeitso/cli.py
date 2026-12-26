@@ -146,6 +146,13 @@ def _parser() -> argparse.ArgumentParser:
     to.add_argument("--accepted", action="store_true", help="it stays as it is, on purpose")
     s.set_defaults(func=_open_settle)
 
+    s = ts.add_parser("attempt", help="count a try at something judged by eye or by trial")
+    s.add_argument("item", help="what is being made; same words every time")
+    s.add_argument("--method", required=True, help="how it was made; same words while the method is the same")
+    s.add_argument("--result", choices=task.ATTEMPT_RESULTS, required=True,
+                   help="refused by the user, same (no better), better, or accepted by the user")
+    s.set_defaults(func=_task_attempt)
+
     s = ts.add_parser("stack", help="split the task into stacked PRs, bottom branch first")
     s.add_argument("branches", nargs="*", metavar="branch")
     s.add_argument("--clear", action="store_true", help="ship the task as one PR again")
@@ -471,6 +478,16 @@ def _open_add(args) -> int:
 def _open_settle(args) -> int:
     to = f"step {args.step}" if args.step is not None else "asked" if args.asked else "accepted"
     return _change(args, lambda st: task.settle_open(st, args.id, to), f"open item {args.id}: {to}")
+
+
+def _task_attempt(args) -> int:
+    store = args.store_factory(Path.cwd())
+    state = store.save(task.add_attempt(store.load(), args.item, args.method, args.result))
+    entry = state["attempts"][-1]
+    print(f"attempt {entry['tries']} at {args.item} with {args.method}: {args.result}")
+    for w in phases.attempt_warnings(state):
+        print(f"warning: {w}", file=sys.stderr)
+    return OK
 
 
 def _add_defect(args, key: str, fn) -> int:
