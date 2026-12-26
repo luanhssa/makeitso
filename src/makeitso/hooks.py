@@ -10,7 +10,7 @@ import json
 import re
 import time
 from pathlib import Path
-from typing import Callable, List, Optional, Sequence, Tuple
+from typing import Callable, List, Optional, Sequence, Set, Tuple
 
 from makeitso import config, git, phases, ship
 from makeitso.store import Store
@@ -19,9 +19,10 @@ EVENTS = ("session-start", "stop", "pre-tool-use", "post-tool-use")
 KEEP_SESSIONS = 5
 KEEP_MARKS = 20
 SESSION_ID = re.compile(r"^[A-Za-z0-9_-]+$")
-# gh pr create where a command starts, after words that only introduce one (then, sudo, VAR=x).
-GH_PR_CREATE = re.compile(
-    r"(?:^|[;&|({`])\s*(?:(?:if|then|else|do|time|command|exec|sudo|env|!|[A-Za-z_]\w*=\S*)\s+)*gh\s+pr\s+create\b", re.M)
+# gh pr create or merge where a command starts, after words that only introduce one (then, sudo, VAR=x).
+GH_PR = re.compile(
+    r"(?:^|[;&|({`])\s*(?:(?:if|then|else|do|time|command|exec|sudo|env|!|[A-Za-z_]\w*=\S*)\s+)*"
+    r"gh\s+pr\s+(create|merge)\b", re.M)
 HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1(.*?)\n.*?^[ \t]*\2[ \t]*$", re.S | re.M)
 QUOTED = re.compile(r"""'[^']*'|"(?:\\.|[^"\\])*\"""", re.S)
 
@@ -72,7 +73,7 @@ def run(event: str, payload: dict, tree_fn: Optional[TreeFn] = None, base_fn: Op
     if event == "stop":
         return _stop(store, payload, tree_fn, base_fn, merged_fn)
     if event == "pre-tool-use":
-        return _pre_tool_use(store, payload)
+        return _pre_tool_use(store, payload, tree_fn, base_fn)
     return None
 
 
@@ -211,36 +212,50 @@ def _stop(store: Store, payload: dict, tree_fn, base_fn, merged_fn) -> Optional[
     return {"decision": "block", "reason": reason}
 
 
-def opens_pr(command: str) -> bool:
-    """Whether a shell command runs gh pr create, rather than only citing it in a text (echo, commit message)."""
+def pr_actions(command: str) -> Set[str]:
+    """Which of gh pr create and gh pr merge a shell command runs, rather than only cites in a text (echo, commit
+    message)."""
     command = command.replace("\\\r\n", " ").replace("\\\n", " ")
     command = HEREDOC.sub(r"\3", command)
     # A double-quoted text can still run something: url="$(gh pr create)".
     command = QUOTED.sub(lambda m: m.group(0) if m.group(0)[0] == '"' and "$(" in m.group(0) else '""', command)
-    return bool(GH_PR_CREATE.search(command))
+    return set(GH_PR.findall(command))
 
 
-def _pre_tool_use(store: Store, payload: dict) -> Optional[dict]:
+def _pre_tool_use(store: Store, payload: dict, tree_fn, base_fn) -> Optional[dict]:
     if payload.get("tool_name") != "Bash":
         return None
-    command = str((payload.get("tool_input") or {}).get("command", ""))
-    if not opens_pr(command) or store.cached() is None:
+    actions = pr_actions(str((payload.get("tool_input") or {}).get("command", "")))
+    if not actions:
         return None
-    if not _unwarned(store, payload, [("gh-pr-create", "")]):
+    state = store.cached()
+    reminders = []
+    if "create" in actions and state is not None:
+        reminders.append(("gh-pr-create",
+                          "open the pull request with `makeitso ship`, which writes what is missing in the PR body. "
+                          "A task split into stacked PRs: `makeitso task stack <bottom branch> <next>...`, then "
+                          "`makeitso ship` opens them all. To use gh pr create anyway, run the same command again."))
+    if "merge" in actions:
+        text = ("a merge is hard to undo: look at `gh pr checks <number>` first. Red or still running: do not merge. "
+                "A failure you know has another cause: tell the user its name and the cause before merging.")
+        gates = _open_gates(store, state, tree_fn(store.root), base_fn) if state else []
+        if gates:
+            text += f" Gates of the current task not passed on this code: {', '.join(gates)}."
+        reminders.append(("gh-pr-merge", text + " Checks seen: run the same command again."))
+    pending = _unwarned(store, payload, reminders, store.dir if state is None else None)
+    if not pending:
         return None
-    reason = ("makeitso: open the pull request with `makeitso ship`, which writes what is missing in the "
-              "PR body. A task split into stacked PRs: `makeitso task stack <bottom branch> <next>...`, then "
-              "`makeitso ship` opens them all. To use gh pr create anyway, run the same command again.")
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                   "permissionDecisionReason": reason}}
+                                   "permissionDecisionReason": "makeitso: " + "\n".join(pending)}}
 
 
-def _unwarned(store: Store, payload: dict, reminders: List[Tuple[str, str]]) -> List[str]:
-    """Messages not yet given in this session; remembers them as given."""
+def _unwarned(store: Store, payload: dict, reminders: List[Tuple[str, str]],
+              folder: Optional[Path] = None) -> List[str]:
+    """Messages not yet given in this session; remembers them as given, in folder (default: the current task's)."""
     if not reminders:
         return []
     session = str(payload.get("session_id") or "unknown")
-    path = store.task_dir() / "hooks.json"
+    path = (folder or store.task_dir()) / "hooks.json"
     try:
         seen = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):

@@ -49,9 +49,9 @@ opted_in() {
 
 case "$event" in
   pre-tool-use)
-    # Only `gh pr create` matters. In JSON a tab or line break is \t or \n, and a continued line is \\\n.
-    create='pr([[:space:]]|\\[ntr\\])+create'
-    [[ "$input" =~ $create ]] || exit 0
+    # Only `gh pr create` and `gh pr merge` matter. In JSON a tab or line break is \t or \n, and a continued line is \\\n.
+    action='pr([[:space:]]|\\[ntr\\])+(create|merge)'
+    [[ "$input" =~ $action ]] || exit 0
     ;;
   post-tool-use)
     # Task context once per session, for sessions that started outside the repo.
