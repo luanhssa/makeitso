@@ -131,10 +131,12 @@ Low risk skips the brief and plan conditions. Any edit to the code makes verify 
 | implement | a plan with at least one step (not needed for low risk) |
 | verify | every step done |
 | review | `makeitso verify` green on the current code |
-| ship | review approved on the current code, no open findings, every gate the branch touches passed |
+| ship | review approved on the current code, no open findings, every gate the branch touches passed on the files in its paths |
 
 "Current code" is the git tree of the working copy, so committing what was verified keeps it valid and any
-edit makes it stale. If the verify command itself writes files (a formatter, a lockfile), the result is recorded for
+edit makes it stale. A gate looks only at the files in its `paths`: it stays valid while they are the same, so a
+docs commit keeps it, and `next` and `ship` warn with the other files that changed after it, in case one belongs in the
+paths. If the verify command itself writes files (a formatter, a lockfile), the result is recorded for
 the code it left, with a warning.
 
 ```

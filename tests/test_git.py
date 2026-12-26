@@ -66,6 +66,26 @@ class TreeTest(GitRepoCase):
 
 
 
+class FilesHashTest(GitRepoCase):
+    def hash(self, *patterns):
+        return mgit.files_hash(self.repo, mgit.tree(self.repo), patterns)
+
+    def test_only_matching_files_count(self):
+        self.write("ui/ação.txt", "x")
+        before = self.hash("ui/**", "!**/*.import")
+        self.write("docs/x.md", "x")
+        self.write("ui/a.import", "x")
+        self.assertEqual(self.hash("ui/**", "!**/*.import"), before)
+        for name, text in (("ui/ação.txt", "y"), ("ui/new.txt", "x")):
+            with self.subTest(name):
+                self.write(name, text)
+                now = self.hash("ui/**", "!**/*.import")
+                self.assertNotEqual(now, before)
+                before = now
+        (self.repo / "ui" / "new.txt").unlink()
+        self.assertNotEqual(self.hash("ui/**", "!**/*.import"), before)
+
+
 class RemoteRefTest(GitRepoCase):
     def test_config_only_on_origin(self):
         self.write(".claude/makeitso.json", "{}")

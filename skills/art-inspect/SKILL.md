@@ -43,7 +43,9 @@ Keep images lean: at most 1000 px on the longest side, cropped to what you are j
 
 For each gate whose `role` is `art-inspect` and whose paths the branch touches:
 `makeitso task gate <name> pass|fail --note "<what was checked, with which commands; what you saw>"`.
-The gate is tied to the current code: a commit after it needs a new inspection.
+The gate counts while the files in its paths stay the same: a commit that changes one needs a new inspection, one
+that does not (docs, tests) keeps it. Code outside the paths can also change what is seen: `makeitso next` names it
+in a warning. If it does, inspect again and suggest the path for the gate to the user.
 
 Only after a pass, show it to the user, in their language, with before and after images. Say what you checked and
 what still depends on their eye (taste, pose, reading in motion).
