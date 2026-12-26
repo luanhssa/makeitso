@@ -157,6 +157,13 @@ def _semantic(cfg: dict, root: Path) -> List[str]:
 
     errors += _command_errors(cfg["verify"]["command"], root)
 
+    if "count" in cfg["verify"]:
+        try:
+            if not re.compile(cfg["verify"]["count"]).groups:
+                errors.append("$.verify.count: needs a group around the number, such as (\\d+)")
+        except re.error as exc:
+            errors.append(f"$.verify.count: invalid regex: {exc}")
+
     if "done" in cfg and not (root / cfg["done"]).is_file():
         errors.append(f"$.done: file not found: {cfg['done']}")
 

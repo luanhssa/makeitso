@@ -123,6 +123,14 @@ class CheckTest(RepoCase):
             with self.subTest(command):
                 self.assertEqual(self.command_errors(command), [])
 
+    def test_verify_count(self):
+        for count, error in ((r"Ran (\d+) tests", None), (r"Ran \d+", "needs a group"), ("Ran (", "invalid regex")):
+            with self.subTest(count):
+                errors = self.write(self.cfg(verify={"command": "npm test", "count": count}))
+                self.assertEqual(len(errors), 1 if error else 0)
+                if error:
+                    self.assertIn(f"$.verify.count: {error}", errors[0])
+
     def test_verify_blank_or_broken(self):
         self.assertEqual(self.command_errors("   "), ["$.verify.command: must not be empty"])
         self.assertEqual(self.command_errors('make "x'), ["$.verify.command: No closing quotation"])

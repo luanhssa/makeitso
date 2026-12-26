@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -66,6 +67,14 @@ def _git_bash() -> Optional[str]:
         if cand.is_file():
             return str(cand)
     return None
+
+
+def count_tests(pattern: str, log: Path) -> Optional[int]:
+    """Sum of the numbers in the pattern's first group over the whole output; None when nothing matches."""
+    text = log.read_bytes().decode("utf-8", errors="replace").replace("\r\n", "\n")
+    found = [re.sub(r"\D", "", m.group(1) or "") for m in re.finditer(pattern, text, re.M)]  # 1,234 counts as 1234
+    numbers = [int(n) for n in found if n]
+    return sum(numbers) if numbers else None
 
 
 def run(cmd: str, extra: Optional[str], root: Path, timeout_s: int, log: Path) -> Result:

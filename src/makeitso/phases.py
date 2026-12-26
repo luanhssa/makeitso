@@ -88,6 +88,7 @@ def warnings(state: dict, tree: Optional[str]) -> List[str]:
     v = state.get("verify")
     if v and v.get("fails_in_row", 0) >= FAILS_WARN:
         out.append(f"verify failed {v['fails_in_row']} times in a row: stop and rethink the approach")
+    out += fewer_tests(state)
     r = state.get("review")
     if r and r.get("cycles", 0) >= CYCLES_WARN and r["verdict"] == "changes":
         out.append(f"review asked for changes {r['cycles']} times: talk to the user before another round")
@@ -95,6 +96,14 @@ def warnings(state: dict, tree: Optional[str]) -> List[str]:
     if tree is None:
         out.append("not a git repository: verify and review can't be matched to the code")
     return out
+
+
+def fewer_tests(state: dict) -> List[str]:
+    v = state.get("verify", {})
+    if "tests_before" not in v:
+        return []
+    return [f"verify ran {v['tests']} tests, {v['tests_before']} before: find the ones that did not run; if they were "
+            "removed on purpose, say so in the PR"]
 
 
 def attempt_warnings(state: dict) -> List[str]:
@@ -263,10 +272,20 @@ def follow(state: dict, tree: Optional[str], gates: Sequence[str] = ()) -> dict:
     return task.change(state, lambda s: s.__setitem__("phase", best))
 
 
-def record_verify(state: dict, tree: str, ok: bool, branch: Optional[str] = None) -> dict:
+def record_verify(state: dict, tree: str, ok: bool, branch: Optional[str] = None, tests: Optional[int] = None,
+                  base_tests: Optional[int] = None) -> dict:
+    """tests: how many a green run ran, None when unknown. base_tests: how many ran on the code the branch left from."""
     def fn(s):
-        fails = 0 if ok else s.get("verify", {}).get("fails_in_row", 0) + 1
+        last = s.get("verify", {})
+        fails = 0 if ok else last.get("fails_in_row", 0) + 1
         s["verify"] = {"sha": tree, "ok": ok, "at": task.now(), "fails_in_row": fails}
+        if ok and tests is not None:
+            s["verify"]["tests"] = tests
+            before = max(n or 0 for n in (base_tests, last.get("tests"), last.get("tests_before")))
+            if before > tests:
+                s["verify"]["tests_before"] = before
+        else:  # a red run says nothing about how many there are
+            s["verify"].update({k: last[k] for k in ("tests", "tests_before") if k in last})
         if branch:
             s["verify"]["branch"] = branch
     return task.change(state, fn)
