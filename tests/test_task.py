@@ -91,6 +91,25 @@ class CommentTest(unittest.TestCase):
             task.parse(body)
 
 
+class EvidenceTest(unittest.TestCase):
+    def setUp(self):
+        self.s = task.set_brief(task.new("acme/game#1", "x", "medium"), "g", ["um", "dois", "três"], [])
+
+    def test_last_record_counts(self):
+        s = task.add_evidence(self.s, 2, "passed", "vi na tela", "a" * 40)
+        self.assertEqual(task.unproved(s), [1, 3])
+        self.assertEqual(task.unproved(task.add_evidence(s, 2, "unchecked", "sem controle aqui", "a" * 40)), [1, 2, 3])
+        self.assertEqual(task.unproved(task.set_risk(s, "low")), [])
+        for n in (0, 4):
+            with self.subTest(n), self.assertRaises(task.TaskError):
+                task.add_evidence(s, n, "passed", "x", "a" * 40)
+
+    def test_new_brief_keeps_only_the_same_criteria(self):
+        s = task.add_evidence(task.add_evidence(self.s, 1, "passed", "a", "a" * 40), 3, "passed", "c", "a" * 40)
+        s = task.set_brief(s, "g", ["três", "um mudou"], [])
+        self.assertEqual([(e["criterion"], e["note"]) for e in s["evidence"]], [(1, "c")])
+
+
 class OpenItemsTest(unittest.TestCase):
     def test_settle_and_step_removed(self):
         s = task.add_step(task.new("acme/game#1", "x", "medium"), "um", [], None)

@@ -296,6 +296,14 @@ class ShipCommandTest(unittest.TestCase):
                          {"number": 100, "base": "main", "sha": HEAD})
         self.assertIn("- Fases puladas: plano → entrega", pr["body"])
 
+    def test_criteria_without_evidence(self):
+        self.cli("task", "brief", "--goal", "g", "--criterion", "barra aparece", "--criterion", "controle físico")
+        self.store.save(task.add_evidence(self.store.load(), 2, "unchecked", "sem controle aqui", HEAD))
+        self.assertIn("criteria nobody saw working (makeitso task evidence): 1,2", json.loads(self.cli("ship")[1])["missing"])
+        body = self.prs.prs[100]["body"]
+        self.assertIn("- Critérios que ninguém viu funcionando: 1. barra aparece; 2. controle físico", body)
+        self.assertIn("**Não conferido**: controle físico (sem controle aqui)", re.sub(r"<!--.*?-->", "", body, flags=re.S))
+
     def test_unsettled_open_item_is_missing(self):
         self.cli("task", "open", "add", "lento no iPhone antigo", "--kind", "weakness")
         self.assertIn("open items with no destination: 1. lento no iPhone antigo", json.loads(self.cli("ship")[1])["missing"])

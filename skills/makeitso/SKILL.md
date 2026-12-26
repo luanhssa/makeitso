@@ -72,9 +72,16 @@ purpose.
 6. **Look** (required on any risk when the change can be seen). Screens of an app or a site: `/makeitso:ui-inspect`;
    art and game scenes: `/makeitso:art-inspect`. Do it without being asked, even when no gate in the config covers
    the files; then suggest the gate to the user once. A gate that did not pass keeps `makeitso next` out of ship.
-7. **Review.** Follow `makeitso:review`. At most 2 cycles of findings, then take it to the user. A fix that changes
-   a screen goes back to 6 for that screen.
-8. **Ship.** Write the PR body to a temporary file in the project language (`language` in the config, default English):
+7. **Use it** (medium and high risk). Open the product, or run the command or the endpoint, and check each criterion of
+   the brief the way its user would. Record what you saw:
+   `makeitso task evidence <n> passed|failed|unchecked --note "<screen, output, log>"`, `<n>` as the brief lists them.
+   What nobody notices from outside (a refactor, an internal rule) is proved by the test that covers it: name the test.
+   What you could not open is `unchecked` with the reason, never `passed`; `ship` shows it on the PR. A failed one goes
+   back to implement. With a `qa` gate in the config, run `/makeitso:qa`, which does this and more.
+   Low risk: say in one line that it does not apply, or what you opened.
+8. **Review.** Follow `makeitso:review`. At most 2 cycles of findings, then take it to the user. A fix that changes
+   a screen goes back to 6 for that screen, and one that changes behavior to 7.
+9. **Ship.** Write the PR body to a temporary file in the project language (`language` in the config, default English):
    **Problem**, **What changed** (up to 5 lines), **How to validate** (3 to 6 lines); for `pt-BR`, **Problema**,
    **O que mudou**, **Como validar**; or the repo's PR template, and the language its rules ask for, if it has
    them. Never mention makeitso in the title or body: it is for agents only. Then
@@ -87,7 +94,7 @@ purpose.
    A task with a stack (`makeitso task stack`): run verify and review on the top branch; `ship` from any branch of
    the stack pushes them all and opens or updates each PR against the one below it. `--title` and `--body-file` go
    to the PR of the branch checked out; the report lists every PR under `stack`.
-9. **Report** to the user in up to 8 lines: PR link, verify result, findings accepted and refused, how to
+10. **Report** to the user in up to 8 lines: PR link, verify result, findings accepted and refused, how to
    validate. `makeitso status` gives the summary lines. Once the PR is merged and fetched, the checkout
    leaves the task on its own; `makeitso task clear` does it by hand.
 

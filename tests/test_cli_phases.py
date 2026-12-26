@@ -98,6 +98,22 @@ class PhaseCommandsTest(GitRepoCase):
         self.assertIn("open item 1: step 1", self.cli("task", "open", "settle", "1", "--step", "1")[1])
         self.assertEqual(self.next()["warnings"], [])
 
+    def test_criteria_hold_ship_until_seen(self):
+        self.cli("task", "risk", "medium")
+        self.cli("task", "brief", "--goal", "g", "--criterion", "a barra aparece")
+        self.cli("task", "step", "add", "um")
+        self.cli("task", "step", "done", "1")
+        self.cli("verify")
+        self.cli("task", "review", "approved")
+        self.assertEqual((self.next()["reached"], self.next()["missing"]),
+                         ("review", ["criteria nobody saw working (makeitso task evidence): 1"]))
+        self.assertIn("missing evidence for criterion 1", self.cli("status")[1])
+        self.assertIn("criterion 1 passed: a barra aparece",
+                      self.cli("task", "evidence", "1", "passed", "--note", "abri o jogo")[1])
+        self.assertEqual((self.next()["reached"], self.next()["warnings"]), ("ship", []))
+        self.write("a.txt", "outro\n")
+        self.assertIn("the code changed after criteria 1 were checked", self.next()["warnings"][0])
+
     def test_attempt_warns_at_the_limit(self):
         args = ("task", "attempt", "espada", "--method", "retoque", "--result", "refused")
         code, out, err = self.cli(*args)

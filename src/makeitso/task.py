@@ -18,6 +18,7 @@ MARKER = "<!-- makeitso:state v1 -->"
 ORIGINS = ["self", "reviewer", "gate", "user"]  # who found a finding or a bug
 KINDS = ["assumption", "question", "weakness"]
 ATTEMPT_RESULTS = ["refused", "same", "better", "accepted"]
+EVIDENCE_RESULTS = ["passed", "failed", "unchecked"]
 DATA_RE = re.compile(r"<!-- makeitso:data\n(.*?)\n-->", re.S)
 
 class TaskError(Exception):
@@ -76,8 +77,33 @@ def find(items: List[dict], item_id: int, kind: str) -> dict:
 
 def set_brief(state: dict, goal: str, criteria: List[str], out: List[str]) -> dict:
     def fn(s):
+        old = s.get("brief", {}).get("criteria", [])
         s["brief"] = {"goal": goal, "criteria": criteria, "out_of_scope": out}
+        if "evidence" in s:  # it follows its criterion; one that was reworded or dropped loses it
+            s["evidence"] = [dict(e, criterion=criteria.index(old[e["criterion"] - 1]) + 1) for e in s["evidence"]
+                             if old[e["criterion"] - 1] in criteria]
     return change(state, fn)
+
+
+def add_evidence(state: dict, criterion: int, result: str, note: str, tree: str) -> dict:
+    """Record what was seen for a criterion of the brief (from 1). The last record of a criterion counts."""
+    total = len(state.get("brief", {}).get("criteria", []))
+    if not 1 <= criterion <= total:
+        raise TaskError(f"no criterion {criterion}: the brief has {total}")
+
+    def fn(s):
+        kept = [e for e in s.get("evidence", []) if e["criterion"] != criterion]
+        kept.append({"criterion": criterion, "result": result, "note": note, "sha": tree})
+        s["evidence"] = sorted(kept, key=lambda e: e["criterion"])
+    return change(state, fn)
+
+
+def unproved(state: dict) -> List[int]:
+    """Criteria nobody saw working. Low risk needs no evidence."""
+    if state["task"]["risk"] == "low":
+        return []
+    passed = {e["criterion"] for e in state.get("evidence", []) if e["result"] == "passed"}
+    return [n for n in range(1, len(state.get("brief", {}).get("criteria", [])) + 1) if n not in passed]
 
 
 def add_open(state: dict, text: str, kind: str) -> dict:
