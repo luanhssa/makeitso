@@ -65,9 +65,6 @@ class TreeTest(GitRepoCase):
             self.assertIsNone(mgit.tree_or_none(Path(tmp)))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class RemoteRefTest(GitRepoCase):
     def test_config_only_on_origin(self):
@@ -219,3 +216,26 @@ class AccentedPathTest(GitRepoCase):
         self.assertEqual(repo.dirty_files(), [self.NAME])
         self.assertEqual(mgit.changed_between(self.repo, before, mgit.tree(self.repo)), [self.NAME])
         self.assertEqual(mgit.tree(self.repo, ["arte/*ação*"]), before)
+
+class StackBranchTest(GitRepoCase):
+    """Another branch than the one checked out: its tree and what it changed."""
+    commit = AccentedPathTest.commit
+
+    def test_branch_tree_and_changes(self):
+        self.commit()
+        git(self.repo, "branch", "-M", "main")
+        git(self.repo, "checkout", "-q", "-b", "feat/dados")
+        self.write("dados.txt", "1\n")
+        self.commit()
+        git(self.repo, "checkout", "-q", "-b", "feat/ui")
+        self.write("ui.txt", "1\n")
+        self.commit()
+        git(self.repo, "checkout", "-q", "feat/dados")
+        repo = mgit.Repo(self.repo)
+        self.assertEqual(repo.branch_tree("feat/ui"), git(self.repo, "rev-parse", "feat/ui^{tree}"))
+        self.assertEqual(repo.changed_files("main", "feat/ui"), ["dados.txt", "ui.txt"])
+        self.assertEqual(repo.changed_files("main"), ["dados.txt"])
+
+
+if __name__ == "__main__":
+    unittest.main()

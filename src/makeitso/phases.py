@@ -221,15 +221,19 @@ def follow(state: dict, tree: Optional[str], gates: Sequence[str] = ()) -> dict:
     return task.change(state, lambda s: s.__setitem__("phase", best))
 
 
-def record_verify(state: dict, tree: str, ok: bool) -> dict:
+def record_verify(state: dict, tree: str, ok: bool, branch: Optional[str] = None) -> dict:
     def fn(s):
         fails = 0 if ok else s.get("verify", {}).get("fails_in_row", 0) + 1
         s["verify"] = {"sha": tree, "ok": ok, "at": task.now(), "fails_in_row": fails}
+        if branch:
+            s["verify"]["branch"] = branch
     return task.change(state, fn)
 
 
-def record_review(state: dict, tree: str, verdict: str) -> dict:
+def record_review(state: dict, tree: str, verdict: str, branch: Optional[str] = None) -> dict:
     def fn(s):
         cycles = s.get("review", {}).get("cycles", 0) + (1 if verdict == "changes" else 0)
         s["review"] = {"sha": tree, "verdict": verdict, "at": task.now(), "cycles": cycles}
+        if branch:
+            s["review"]["branch"] = branch
     return task.change(state, fn)

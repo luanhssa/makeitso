@@ -149,11 +149,15 @@ class Repo:
                 files.append(line.split(" ", n)[n].split("\t")[0])
         return files
 
-    def changed_files(self, base: str) -> list:
-        """Files changed on this branch since it left base (origin/base when it exists)."""
+    def branch_tree(self, branch: str) -> str:
+        """Tree of a local branch's last commit."""
+        return _git(self.root, "rev-parse", f"refs/heads/{branch}^{{tree}}")
+
+    def changed_files(self, base: str, head: str = "HEAD") -> list:
+        """Files changed on head (default: this branch) since it left base (origin/base when it exists)."""
         for ref in (f"origin/{base}", base):
             try:
-                out = _git(self.root, "diff", "--name-only", f"{ref}...HEAD")
+                out = _git(self.root, "diff", "--name-only", f"{ref}...{head}")
             except GitError:
                 continue
             return [line for line in out.splitlines() if line]

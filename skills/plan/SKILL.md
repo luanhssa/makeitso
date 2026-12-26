@@ -28,6 +28,14 @@ Each step is recorded with
 - `--check`: the filter for `makeitso verify` that proves the step. Tests come in the same step as the code.
 - A change of text or a number: one step per item, with the current text and the new one.
 
+### Split into stacked PRs
+
+When the project asks for small PRs (one per layer, for example), record the split before the steps:
+`makeitso task stack <bottom branch> <next branch>...`, bottom first. Each step then takes `--branch <branch>`.
+Implement from the bottom up, each step committed on its branch, and bring every change up to the branches above
+(merge or rebase) before verify. Verify, review and gates run on the top branch, which holds the whole stack;
+`makeitso ship` opens or updates every PR, each against the branch below it.
+
 Low risk: one or two steps are enough. Steps that need more than a title (a long before/after, a tricky
 signature) carry that detail in the implementer prompt, not in a file.
 

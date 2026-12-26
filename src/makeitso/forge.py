@@ -81,10 +81,12 @@ class GitHubPRs:
         kept = [a.get("login") for a in raw.get("assignees") or []]
         return login if login in kept else None  # no push access: GitHub drops the assignee silently
 
-    def update(self, number: int, body: str, title: Optional[str] = None) -> dict:
+    def update(self, number: int, body: str, title: Optional[str] = None, base: Optional[str] = None) -> dict:
         data = {"body": body}
         if title:
             data["title"] = title
+        if base:
+            data["base"] = base
         return _pr(self._api("PATCH", f"repos/{self.repo}/pulls/{number}", data))
 
     def feedback(self, number: int) -> dict:

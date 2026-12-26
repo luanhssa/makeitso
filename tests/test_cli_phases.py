@@ -72,6 +72,8 @@ class PhaseCommandsTest(GitRepoCase):
         self.cli("verify")
         self.cli("task", "review", "approved")
         self.assertEqual(self.next()["reached"], "review")  # new code, new inspection
+        state = json.loads(self.cli("show", "--format", "json")[1])
+        self.assertEqual((state["verify"]["branch"], state["review"]["branch"]), ("feat/tela", "feat/tela"))
 
     def test_verify_pass_moves_evidence(self):
         self.assertEqual(self.next()["reached"], "verify")

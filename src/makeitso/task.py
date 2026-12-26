@@ -81,25 +81,61 @@ def set_risk(state: dict, risk: str) -> dict:
     return change(state, lambda s: s["task"].__setitem__("risk", risk))
 
 
-def add_step(state: dict, title: str, files: List[str], check_filter: Optional[str]) -> dict:
+def stack(state: dict) -> List[str]:
+    """Branches of the task's stacked PRs, bottom first; empty when the task ships as one PR."""
+    return state["task"].get("stack", [])
+
+
+def set_stack(state: dict, branches: List[str]) -> dict:
+    """Split the task into stacked PRs, bottom first. An empty list ships it as one PR again."""
+    if branches and len(branches) < 2:
+        raise TaskError("a stack needs at least 2 branches")
+    if len(set(branches)) != len(branches):
+        raise TaskError("a branch appears twice in the stack")
+    gone = sorted({st["branch"] for st in state["steps"] if st.get("branch") and st["branch"] not in branches})
+    if gone:
+        raise TaskError(f"steps still go in {', '.join(gone)}: move them with task step edit --branch first")
+
+    def fn(s):
+        if branches:
+            s["task"]["stack"] = list(branches)
+        else:
+            s["task"].pop("stack", None)
+    return change(state, fn)
+
+
+def _check_branch(state: dict, branch: Optional[str]) -> None:
+    if branch and branch not in stack(state):
+        raise TaskError(f"{branch} is not in the stack" if stack(state) else
+                        "the task has no stack: set it with task stack <branch> <branch>... first")
+
+
+def add_step(state: dict, title: str, files: List[str], check_filter: Optional[str],
+             branch: Optional[str] = None) -> dict:
+    _check_branch(state, branch)
+
     def fn(s):
         step = {"id": next_id(s["steps"]), "title": title, "done": False}
         if files:
             step["files"] = files
         if check_filter:
             step["check"] = check_filter
+        if branch:
+            step["branch"] = branch
         s["steps"].append(step)
     return change(state, fn)
 
 
 def edit_step(state: dict, step_id: int, title: Optional[str] = None, files: Optional[List[str]] = None,
-              check_filter: Optional[str] = None) -> dict:
-    """Change what was given (None keeps it); an empty files or check_filter removes the field."""
+              check_filter: Optional[str] = None, branch: Optional[str] = None) -> dict:
+    """Change what was given (None keeps it); an empty files, check_filter or branch removes the field."""
+    _check_branch(state, branch)
+
     def fn(s):
         step = find(s["steps"], step_id, "step")
         if title is not None:
             step["title"] = title
-        for key, value in (("files", files), ("check", check_filter)):
+        for key, value in (("files", files), ("check", check_filter), ("branch", branch)):
             if value:
                 step[key] = value
             elif value is not None:
@@ -156,7 +192,8 @@ def render(state: dict, lang: str = "en") -> str:
         lines += [f"**{x('goal')}:** {state['brief']['goal']}", ""]
     if state["steps"]:
         lines.append(f"**{x('steps')}**")
-        lines += [f"- [{'x' if s['done'] else ' '}] {s['id']}. {s['title']}" for s in state["steps"]]
+        lines += [f"- [{'x' if s['done'] else ' '}] {s['id']}. {s['title']}"
+                  + (f" (`{s['branch']}`)" if s.get("branch") else "") for s in state["steps"]]
         lines.append("")
     lines.append(x("checks", verify=_verify_text(state, lang), review=_review_text(state, lang)))
     open_findings = sum(f["status"] == "open" for f in state["findings"])
