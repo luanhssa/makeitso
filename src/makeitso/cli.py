@@ -270,7 +270,9 @@ def _show(args) -> int:
 def _next(args) -> int:
     store = args.store_factory(Path.cwd())
     state, tree = store.read(), _tree_or_none(store)
-    _print(phases.next_info(state, tree, _open_gates(store, state, tree)), args.format)
+    info = phases.next_info(state, tree, _open_gates(store, state, tree))
+    info["warnings"] += ship.gate_warnings(store.config, state, store.root, tree, _base_fn(store))
+    _print(info, args.format)
     return OK
 
 
@@ -366,11 +368,15 @@ def _pr_feedback(args) -> int:
 def _task_gate(args) -> int:
     store = args.store_factory(Path.cwd())
     names = [g["name"] for g in store.config.get("gates", [])]
-    if args.name not in names:
+    gate = next((g for g in store.config.get("gates", []) if g["name"] == args.name), None)
+    if gate is None:
         raise _UsageError(f"no gate {args.name} in the config" + (f" (gates: {', '.join(names)})" if names else ""))
     tree = _tree(store)
-    store.save(_follow(store, ship.record_gate(store.load(), args.name, tree, args.result == "pass", args.note), tree))
-    print(f"gate {args.name} {args.result} recorded for tree {tree[:7]}")
+    files = git.files_hash(store.root, tree, gate["paths"])
+    store.save(_follow(store, ship.record_gate(store.load(), args.name, tree, args.result == "pass", args.note, files),
+                       tree))
+    print(f"gate {args.name} {args.result} recorded for tree {tree[:7]}; it counts while the files in its paths stay "
+          "the same")
     return OK
 
 
@@ -414,8 +420,11 @@ def _follow(store, state: dict, tree: Optional[str] = None) -> dict:
 
 
 def _open_gates(store, state: dict, tree: Optional[str]) -> List[str]:
-    return ship.open_gates(store.config, state, store.root, tree,
-                           lambda: git.base_tree(store.root, store.config.get("base_branch")))
+    return ship.open_gates(store.config, state, store.root, tree, _base_fn(store))
+
+
+def _base_fn(store):
+    return lambda: git.base_tree(store.root, store.config.get("base_branch"))
 
 
 def _add(args, key: str, fn) -> int:

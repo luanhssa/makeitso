@@ -49,7 +49,9 @@ say where.
 
 For each gate whose `role` is `ui-inspect` and whose paths the branch touches:
 `makeitso task gate <name> pass|fail --note "<device; screens and states seen; design compared>"`.
-The gate is tied to the current code: a commit after it needs a new look, only at what that commit can change.
+The gate counts while the files in its paths stay the same: a commit that changes one needs a new look, only at what
+that commit can change. Code outside the paths can also change a screen: `makeitso next` names it in a warning. If it
+does, look again and suggest the path for the gate to the user.
 
 Never record `pass` for a screen you did not open. If it cannot run here (no device, login, backend down), record
 `fail` with the reason and ask the user how to go on.

@@ -123,7 +123,8 @@
         "additionalProperties": false,
         "properties": {
           "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
-          "sha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+          "sha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$", "description": "git tree of the working copy when it ran (makeitso.git.tree)" },
+          "files": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "Hash of the files in the gate's paths (makeitso.git.files_hash): the result counts while it stays the same. Without it, only for sha." },
           "ok": { "type": "boolean" },
           "note": { "type": "string" }
         }

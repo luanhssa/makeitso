@@ -68,6 +68,13 @@ class PhaseCommandsTest(GitRepoCase):
         self.assertEqual(self.next()["reached"], "review")
         self.cli("task", "gate", "visual", "pass")
         self.assertEqual((self.next()["reached"], self.next()["phase"]), ("ship", "ship"))
+        self.assertEqual(self.next()["warnings"], [])
+        self.write("docs/x.md", "docs\n")
+        self.cli("verify")
+        self.cli("task", "review", "approved")
+        self.assertEqual(self.next()["reached"], "ship")  # the gate does not look at docs
+        self.assertIn("gate visual still counts, but files outside its paths changed after it: docs/x.md",
+                      self.next()["warnings"][0])
         self.write("ui/home.txt", "outra\n")
         self.cli("verify")
         self.cli("task", "review", "approved")

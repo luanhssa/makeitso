@@ -50,6 +50,12 @@ class FakeRepo:
     def is_ancestor(self, older, newer):
         return older not in getattr(self, "behind", ())
 
+    def files_hash(self, tree, patterns):
+        return getattr(self, "hashes", {}).get(tree, tree)
+
+    def changed_between(self, old, new):
+        return self.between
+
     def push(self, branch):
         self.pushed.append(branch)
 
@@ -108,23 +114,26 @@ class GatesTest(unittest.TestCase):
     def state(self):
         return task.new(f"{REPO}#12", "Barra", "medium")
 
+    def pending(self, cfg, state, changed, hashes=None):
+        return ship.pending_gates(cfg, state, changed, HEAD, lambda tree, _paths: (hashes or {}).get(tree, tree))
+
     def test_pending_until_passed_on_this_code(self):
         changed = ["game/assets/hp.png", "game/player.gd"]
-        g = ship.pending_gates(CFG, self.state(), changed, HEAD)
+        g = self.pending(CFG, self.state(), changed)
         self.assertEqual(g, [{"name": "art-inspect", "role": "art-inspect", "files": ["game/assets/hp.png"],
                               "why": "never ran"}])
         s = ship.record_gate(self.state(), "art-inspect", "b" * 40, True, None)
-        self.assertEqual(ship.pending_gates(CFG, s, changed, HEAD)[0]["why"], "ran on other code")
+        self.assertEqual(self.pending(CFG, s, changed)[0]["why"], "ran on other code")
         s = ship.record_gate(s, "art-inspect", HEAD, False, "cor errada")
-        self.assertEqual(ship.pending_gates(CFG, s, changed, HEAD)[0]["why"], "failed")
+        self.assertEqual(self.pending(CFG, s, changed)[0]["why"], "failed")
         s = ship.record_gate(s, "art-inspect", HEAD, True, None)
-        self.assertEqual(ship.pending_gates(CFG, s, changed, HEAD), [])
+        self.assertEqual(self.pending(CFG, s, changed), [])
         self.assertEqual(len(s["gates"]), 1)
 
     def test_excluded_paths_need_no_gate(self):
         cfg = dict(CFG, gates=[{"name": "art", "paths": ["game/assets/**", "!**/*.import"]}])
-        self.assertEqual(ship.pending_gates(cfg, self.state(), ["game/assets/hp.png.import"], HEAD), [])
-        self.assertEqual(len(ship.pending_gates(cfg, self.state(), ["game/assets/hp.png"], HEAD)), 1)
+        self.assertEqual(self.pending(cfg, self.state(), ["game/assets/hp.png.import"]), [])
+        self.assertEqual(len(self.pending(cfg, self.state(), ["game/assets/hp.png"])), 1)
 
     def test_open_gates(self):
         with mock.patch.object(ship.git, "changed_between", return_value=["game/ui/hud.tscn"]) as diff:
@@ -137,7 +146,27 @@ class GatesTest(unittest.TestCase):
             diff.assert_not_called()
 
     def test_untouched_paths_need_no_gate(self):
-        self.assertEqual(ship.pending_gates(CFG, self.state(), ["game/player.gd"], HEAD), [])
+        self.assertEqual(self.pending(CFG, self.state(), ["game/player.gd"]), [])
+
+    def test_same_files_keep_the_gate(self):
+        changed, same = ["game/assets/hp.png"], {HEAD: "f" * 40}
+        s = ship.record_gate(self.state(), "art-inspect", "b" * 40, True, None, files="f" * 40)
+        self.assertEqual(self.pending(CFG, s, changed, same), [])
+        self.assertEqual(self.pending(CFG, s, changed, {HEAD: "e" * 40})[0]["why"], "ran on other code")
+        failed = ship.record_gate(s, "art-inspect", "b" * 40, False, None, files="f" * 40)
+        self.assertEqual(self.pending(CFG, failed, changed, same)[0]["why"], "failed")
+
+    def test_kept_gate_names_what_changed_outside(self):
+        def kept(state, tree=HEAD, between=lambda _old, _new: ["a.gd", "b.gd", "c.gd", "d.gd"], files="f" * 40):
+            return ship.kept_gates(CFG, state, ["game/assets/hp.png"], tree, lambda _t, _p: files, between)
+
+        s = ship.record_gate(self.state(), "art-inspect", "b" * 40, True, None, files="f" * 40)
+        self.assertIn("changed after it: a.gd, b.gd, c.gd and 1 more.", kept(s)[0])
+        gone = mock.Mock(side_effect=ship.git.GitError("bad object"))
+        self.assertIn("changed after it. If one", kept(s, between=gone)[0])
+        self.assertEqual(kept(s, tree="b" * 40), [])  # same code
+        self.assertEqual(kept(s, files="e" * 40), [])  # pending, not kept
+        self.assertEqual(kept(self.state()), [])
 
 
 class BodyTest(unittest.TestCase):
@@ -341,6 +370,14 @@ class ShipCommandTest(unittest.TestCase):
         self.assertEqual(self.prs.prs[100]["base"], "develop")
         self.repo._branch = "develop"
         self.assertIn("not develop", self.cli("ship")[2])
+
+    def test_gate_kept_by_its_files(self):
+        old = "b" * 40
+        self.repo.hashes, self.repo.between = {HEAD: "f" * 40}, ["docs/x.md"]
+        self.store.save(ship.record_gate(self.store.load(), "art-inspect", old, True, None, files="f" * 40))
+        report = json.loads(self.cli("ship")[1])
+        self.assertFalse([m for m in report["missing"] if "gate" in m])
+        self.assertIn("docs/x.md", report["warning"])
 
     def test_gate_command(self):
         code, _, err = self.cli("task", "gate", "nope", "pass")

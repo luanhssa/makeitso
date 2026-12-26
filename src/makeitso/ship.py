@@ -5,9 +5,10 @@ into the command output, and the task moves to the ship phase, recording the ski
 """
 from __future__ import annotations
 
+import functools
 import re
 from pathlib import Path
-from typing import Callable, List, Optional
+from typing import Callable, Iterator, List, Optional, Tuple
 
 from makeitso import git, i18n, phases, task
 from makeitso.backlog import BacklogError
@@ -25,20 +26,32 @@ class ShipError(Exception):
 
 # --- gates -------------------------------------------------------------------
 
-def pending_gates(cfg: dict, state: dict, changed: List[str], tree: str) -> List[dict]:
-    """Gates whose paths this branch touches and that did not pass on this code."""
+FilesHash = Callable[[str, List[str]], str]  # (tree, globs) -> hash of the files that match
+
+
+def pending_gates(cfg: dict, state: dict, changed: List[str], tree: str, files_hash: FilesHash) -> List[dict]:
+    """Gates whose paths this branch touches and that did not pass on the files they look at."""
     out = []
-    for gate in cfg.get("gates", []):
-        match = path_matcher(gate["paths"])
-        hits = [f for f in changed if match(f)]
-        if not hits:
-            continue
-        rec = next((g for g in state["gates"] if g["name"] == gate["name"]), None)
-        if rec and rec["ok"] and rec["sha"] == tree:
+    for gate, hits, rec in _touched(cfg, state, changed):
+        if rec and rec["ok"] and _same_files(gate, rec, tree, files_hash):
             continue
         why = "never ran" if rec is None else ("failed" if not rec["ok"] else "ran on other code")
         out.append({"name": gate["name"], "role": gate.get("role", ""), "files": hits, "why": why})
     return out
+
+
+def _touched(cfg: dict, state: dict, changed: List[str]) -> Iterator[Tuple[dict, List[str], Optional[dict]]]:
+    """(gate, changed files in its paths, its record) for the gates this branch touches."""
+    for gate in cfg.get("gates", []):
+        match = path_matcher(gate["paths"])
+        hits = [f for f in changed if match(f)]
+        if hits:
+            yield gate, hits, next((g for g in state["gates"] if g["name"] == gate["name"]), None)
+
+
+def _same_files(gate: dict, rec: dict, tree: str, files_hash: FilesHash) -> bool:
+    """Whether the files in the gate's paths are the ones it ran on. A record with no hash counts for its tree only."""
+    return rec["sha"] == tree or ("files" in rec and rec["files"] == files_hash(tree, gate["paths"]))
 
 
 def open_gates(cfg: dict, state: dict, root: Path, tree: Optional[str],
@@ -47,18 +60,51 @@ def open_gates(cfg: dict, state: dict, root: Path, tree: Optional[str],
 
     base gives the tree where the branch started; it is called only when the config has gates.
     """
+    changed = _changed(cfg, root, tree, base)
+    return [g["name"] for g in pending_gates(cfg, state, changed, tree, functools.partial(git.files_hash, root))] \
+        if changed else []
+
+
+def _changed(cfg: dict, root: Path, tree: Optional[str], base: Callable[[], Optional[str]]) -> List[str]:
     if not cfg.get("gates") or not tree:
         return []
     start = base()
-    if not start:
-        return []
-    return [g["name"] for g in pending_gates(cfg, state, git.changed_between(root, start, tree), tree)]
+    return git.changed_between(root, start, tree) if start else []
 
 
-def record_gate(state: dict, name: str, tree: str, ok: bool, note: Optional[str]) -> dict:
+def gate_warnings(cfg: dict, state: dict, root: Path, tree: Optional[str],
+                  base: Callable[[], Optional[str]]) -> List[str]:
+    """See kept_gates; for the working copy."""
+    changed = _changed(cfg, root, tree, base)
+    return kept_gates(cfg, state, changed, tree, functools.partial(git.files_hash, root),
+                      functools.partial(git.changed_between, root)) if changed else []
+
+
+def kept_gates(cfg: dict, state: dict, changed: List[str], tree: str, files_hash: FilesHash,
+               changed_between: Callable[[str, str], List[str]]) -> List[str]:
+    """One warning per gate still valid because its files are the same, naming what changed outside its paths."""
+    out = []
+    for gate, _, rec in _touched(cfg, state, changed):
+        if not rec or not rec["ok"] or rec["sha"] == tree or not _same_files(gate, rec, tree, files_hash):
+            continue
+        try:
+            others = changed_between(rec["sha"], tree)
+        except git.GitError:
+            others = []  # the tree it ran on is from another machine, or git already cleaned it
+        named = (": " + ", ".join(others[:3]) + (f" and {len(others) - 3} more" if len(others) > 3 else "")) \
+            if others else ""
+        out.append(f"gate {gate['name']} still counts, but files outside its paths changed after it{named}. If one "
+                   "changes what it looks at, run it again and add the file to its paths")
+    return out
+
+
+def record_gate(state: dict, name: str, tree: str, ok: bool, note: Optional[str], files: Optional[str] = None) -> dict:
+    """files: hash of the files in the gate's paths (git.files_hash); the record counts while they stay the same."""
     def fn(s):
         s["gates"] = [g for g in s["gates"] if g["name"] != name]
         rec = {"name": name, "sha": tree, "ok": ok}
+        if files:
+            rec["files"] = files
         if note:
             rec["note"] = note
         s["gates"].append(rec)
@@ -191,7 +237,9 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
     top = stack[-1] if stack else branch
     # verify, review and gates count on the top of the stack, which holds all of it.
     head_tree = repo.branch_tree(top) if stack else repo.head_tree()
-    gates = pending_gates(cfg, state, repo.changed_files(base, top) if stack else repo.changed_files(base), head_tree)
+    changed = repo.changed_files(base, top) if stack else repo.changed_files(base)
+    gates = pending_gates(cfg, state, changed, head_tree, repo.files_hash)
+    warnings += kept_gates(cfg, state, changed, head_tree, repo.files_hash, repo.changed_between)
     ignored = path_matcher(cfg.get("ignore_dirty", []))
     dirty = [f for f in repo.dirty_files() if not ignored(f)]
 

@@ -1,6 +1,7 @@
 """The few git facts makeitso needs."""
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -74,6 +75,14 @@ def _index_entries(root: Path, patterns: Sequence[str]) -> str:
 def changed_between(root: Path, old: str, new: str) -> list:
     """Files that differ between two trees."""
     return _git(root, "diff", "--name-only", old, new).splitlines()
+
+
+def files_hash(root: Path, tree_sha: str, patterns: Sequence[str]) -> str:
+    """Hash of the files of a tree that match the globs: names, modes and content."""
+    match = path_matcher(list(patterns))
+    entries = _git(root, "ls-tree", "-r", "-z", "--full-tree", tree_sha).split("\0")
+    kept = [e for e in entries if e and match(e.partition("\t")[2])]
+    return hashlib.sha1("\0".join(kept).encode("utf-8", "surrogatepass")).hexdigest()
 
 
 def pr_merged(root: Path, number: int, bases: Sequence[str], since: str) -> bool:
@@ -152,6 +161,12 @@ class Repo:
     def branch_tree(self, branch: str) -> str:
         """Tree of a local branch's last commit."""
         return _git(self.root, "rev-parse", f"refs/heads/{branch}^{{tree}}")
+
+    def files_hash(self, tree_sha: str, patterns: Sequence[str]) -> str:
+        return files_hash(self.root, tree_sha, patterns)
+
+    def changed_between(self, old: str, new: str) -> list:
+        return changed_between(self.root, old, new)
 
     def is_ancestor(self, older: str, newer: str) -> bool:
         """Whether local branch newer holds every commit of local branch older."""
