@@ -35,6 +35,7 @@ from makeitso import i18n, task
 from makeitso.backlog import Backlog, BacklogError
 
 LEGACY_DIR = ".makeitso"
+KEEP_COUNTS = 200  # test counts kept per repo, one per tree verified
 GITHUB_REF = re.compile(r"^([^/#\s]+)/([^/#\s]+)#(\d+)$")
 BRANCH_KEY = re.compile(r"^([A-Za-z][A-Za-z0-9_]*-\d+|\d+)(?=$|[-_.])")
 
@@ -104,6 +105,20 @@ class Store:
 
     def _repo_dir(self) -> Path:
         return self.dir / "repos" / _short_hash(self._repo_id())
+
+    def test_count(self, tree: Optional[str]) -> Optional[int]:
+        """Tests a green verify ran on that code, in any task of this repo on this machine."""
+        n = _read_json(self._counts_path()).get(tree or "")
+        return n if isinstance(n, int) else None
+
+    def remember_test_count(self, tree: str, n: int) -> None:
+        counts = _read_json(self._counts_path())
+        counts.pop(tree, None)
+        counts[tree] = n
+        _write(self._counts_path(), json.dumps(dict(list(counts.items())[-KEEP_COUNTS:])))
+
+    def _counts_path(self) -> Path:
+        return self._repo_dir() / "test-counts"
 
     def _known_path(self, ref: str) -> Path:
         return self._repo_dir() / f"{_key(ref)}.json"

@@ -37,7 +37,8 @@
       "description": "The project's deterministic check, run by makeitso verify.",
       "properties": {
         "command": { "type": "string", "minLength": 1 },
-        "timeout_s": { "type": "integer", "minimum": 1 }
+        "timeout_s": { "type": "integer", "minimum": 1 },
+        "count": { "type": "string", "minLength": 1, "description": "Regex whose first group is the number of tests in the output, such as ^Ran (\\d+) tests. Several matches add up. With it, makeitso warns when a green verify ran fewer tests than before." }
       }
     },
     "ship": {

@@ -105,6 +105,51 @@ class PhaseCommandsTest(GitRepoCase):
         self.assertIn("warning: espada: refused 2 times", self.cli(*args)[2])
         self.assertIn("espada: refused 2 times", self.next()["warnings"][0])
 
+    def count_tests_of(self, *files):
+        """A runner that prints one line per suite and skips what is not there, still green."""
+        self.cfg["verify"]["count"] = r"^Ran (\d+) tests"
+        self.write("check.py", "import pathlib\n"
+                   "for f in sorted(pathlib.Path('t').glob('*.txt')):\n"
+                   "    print('Ran', f.read_text().strip(), 'tests in', f.name)\n")
+        for name, n in files:
+            self.write(f"t/{name}.txt", n)
+
+    def test_fewer_tests_warn_until_they_are_back(self):
+        self.count_tests_of(("a", "13"), ("b", "290"))
+        out = self.cli("verify")
+        self.assertIn("pass (303 tests)", out[1])
+        self.assertEqual(out[2], "")
+        self.write("t/c.txt", "2")
+        self.assertEqual(self.cli("verify")[2], "")  # more is fine
+        (self.repo / "t" / "a.txt").unlink()
+        self.assertIn("verify ran 292 tests, 305 before", self.cli("verify")[2])
+        self.write("x.txt", "another edit")
+        self.assertIn("292 tests, 305 before", self.cli("verify")[2])
+        self.assertIn("292 tests, 305 before", self.next()["warnings"][0])
+        self.write("t/a.txt", "13")
+        self.assertEqual(self.cli("verify")[2], "")
+        self.assertEqual(self.next()["warnings"], [])
+
+    def test_fewer_tests_than_the_base(self):
+        # The base was verified in another task: this one starts already without a file.
+        self.count_tests_of(("a", "13"), ("b", "290"))
+        self.cli("verify")
+        git(self.repo, "symbolic-ref", "HEAD", "refs/heads/main")
+        git(self.repo, "add", "-A")
+        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+            "commit", "-q", "-m", "x")
+        git(self.repo, "checkout", "-q", "-b", "feat/13-outra")
+        self.gh.add_issue(13, "Outra")
+        self.cli("task", "start", "#13", "--risk", "low")
+        (self.repo / "t" / "a.txt").unlink()
+        self.assertIn("verify ran 290 tests, 303 before", self.cli("verify")[2])
+
+    def test_count_that_matches_nothing(self):
+        self.cfg["verify"]["count"] = r"(\d+) passed"
+        code, _, err = self.cli("verify")
+        self.assertEqual((code, "verify.count found no number" in err), (0, True))
+        self.assertNotIn("tests", json.loads(self.cli("show")[1])["verify"])
+
     def test_verify_pass_moves_evidence(self):
         self.assertEqual(self.next()["reached"], "verify")
         code, out, _ = self.cli("verify")

@@ -83,6 +83,11 @@ the issue, move it between statuses and comment the pull request link.
 
 `verify.command` runs without a shell: no `&&`, `|` or redirection. Put several commands in a script.
 
+Optional `verify.count` is a regex whose first group is the number of tests in the output (`"^Ran (\\d+) tests"`; several
+matches add up). With it, a green verify that ran fewer tests than before, in this task or on the code the branch left
+from when it was verified on this machine, warns: a test file that did not load leaves some tools green. The warning
+stays in `next` and `ship` until the tests are back.
+
 Optional `done` points to the project's definition of done, which the review and `qa` apply.
 
 Optional `roles` points each role skill to a project file with what is specific to it (how to run the product,

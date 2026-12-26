@@ -91,6 +91,8 @@
         "ok": { "type": "boolean" },
         "at": { "type": "string", "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$" },
         "fails_in_row": { "type": "integer", "minimum": 0 },
+        "tests": { "type": "integer", "minimum": 0, "description": "Tests the last green run ran (verify.count in the config)." },
+        "tests_before": { "type": "integer", "minimum": 1, "description": "The most that ran before, on the base or in this task, when tests is lower." },
         "branch": { "type": "string", "minLength": 1, "description": "Branch checked out when it ran." }
       }
     },

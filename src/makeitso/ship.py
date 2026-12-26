@@ -279,6 +279,7 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
     head_tree = repo.branch_tree(top) if stack else repo.head_tree()
     changed = repo.changed_files(base, top) if stack else repo.changed_files(base)
     gates = pending_gates(cfg, state, changed, head_tree, repo.files_hash)
+    warnings += phases.fewer_tests(state)
     warnings += kept_gates(cfg, state, changed, head_tree, repo.files_hash, repo.changed_between)
     ignored = path_matcher(cfg.get("ignore_dirty", []))
     dirty = [f for f in repo.dirty_files() if not ignored(f)]

@@ -332,6 +332,11 @@ class ShipCommandTest(unittest.TestCase):
         self.assertEqual(report["missing"], [])
         self.assertEqual(self.store.load()["skips"], [])
 
+    def test_fewer_tests_warn(self):
+        s = phases.record_verify(self.store.load(), "b" * 40, True, tests=303)
+        self.store.save(phases.record_verify(s, HEAD, True, tests=290))
+        self.assertIn("290 tests, 303 before", json.loads(self.cli("ship")[1])["warning"])
+
     def test_dirty_tree_warns(self):
         self.repo._dirty = ["game/player.gd"]
         self.assertEqual(json.loads(self.cli("ship")[1])["warning"], "uncommitted changes are not in the PR")

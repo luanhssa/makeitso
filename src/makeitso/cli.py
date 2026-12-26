@@ -334,8 +334,15 @@ def _verify(args) -> int:
         print(f"verify {args.filter}: {status} (filtered run, not recorded)")
         return OK if res.ok else FAIL
     before, tree = tree, _tree(store)  # the command may write files (formatter, lockfile): record what it left
-    state = store.save(_follow(store, phases.record_verify(state, tree, res.ok, _branch(store)), tree))
-    print(f"verify: {status}, recorded for tree {tree[:7]}; full log: {log}")
+    tests = verify.count_tests(cfg["count"], log) if res.ok and "count" in cfg else None
+    base_tests = None if tests is None else store.test_count(_base_fn(store)())
+    state = store.save(_follow(store, phases.record_verify(state, tree, res.ok, _branch(store), tests, base_tests), tree))
+    ran = "" if tests is None else f" ({tests} tests)"
+    print(f"verify: {status}{ran}, recorded for tree {tree[:7]}; full log: {log}")
+    if tests is not None:
+        store.remember_test_count(tree, tests)
+    elif res.ok and "count" in cfg:
+        print("warning: verify.count found no number in the output", file=sys.stderr)
     if tree != before:
         files = git.changed_between(store.root, before, tree)
         more = f" and {len(files) - 3} more" if len(files) > 3 else ""
