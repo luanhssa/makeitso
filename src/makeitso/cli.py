@@ -130,18 +130,25 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--out", action="append", default=[], help="out of scope (repeat)")
     s.set_defaults(func=lambda a: _change(a, lambda st: task.set_brief(st, a.goal, a.criterion, a.out), "brief set"))
 
+    s = ts.add_parser("stack", help="split the task into stacked PRs, bottom branch first")
+    s.add_argument("branches", nargs="*", metavar="branch")
+    s.add_argument("--clear", action="store_true", help="ship the task as one PR again")
+    s.set_defaults(func=_task_stack)
+
     step = ts.add_parser("step", help="plan steps")
     ss = step.add_subparsers(metavar="<action>")
     s = ss.add_parser("add")
     s.add_argument("title")
     s.add_argument("--files", default="", help="comma separated")
     s.add_argument("--check", help="verify filter for this step")
+    s.add_argument("--branch", help="branch of the stack this step goes in")
     s.set_defaults(func=_step_add)
     s = ss.add_parser("edit", help="change what is given, keep the rest")
     s.add_argument("id", type=int)
     s.add_argument("--title")
     s.add_argument("--files", help="comma separated; empty removes them")
     s.add_argument("--check", help="verify filter for this step; empty removes it")
+    s.add_argument("--branch", help="branch of the stack this step goes in; empty removes it")
     s.set_defaults(func=_step_edit)
     s = ss.add_parser("remove", help="drop a step that is no longer part of the plan")
     s.add_argument("id", type=int)
@@ -279,7 +286,7 @@ def _verify(args) -> int:
         print(f"verify {args.filter}: {status} (filtered run, not recorded)")
         return OK if res.ok else FAIL
     before, tree = tree, _tree(store)  # the command may write files (formatter, lockfile): record what it left
-    state = store.save(_follow(store, phases.record_verify(state, tree, res.ok), tree))
+    state = store.save(_follow(store, phases.record_verify(state, tree, res.ok, _branch(store)), tree))
     print(f"verify: {status}, recorded for tree {tree[:7]}; full log: {log}")
     if tree != before:
         files = git.changed_between(store.root, before, tree)
@@ -306,7 +313,8 @@ def _task_phase(args) -> int:
 def _task_review(args) -> int:
     store = args.store_factory(Path.cwd())
     tree = _tree(store)
-    state = store.save(_follow(store, phases.record_review(store.load(), tree, args.verdict), tree))
+    state = store.save(_follow(store, phases.record_review(store.load(), tree, args.verdict, _branch(store)),
+                                     tree))
     print(f"review {args.verdict} recorded for tree {tree[:7]}")
     for w in phases.warnings(state, tree):
         print(f"warning: {w}", file=sys.stderr)
@@ -403,14 +411,29 @@ def _add(args, key: str, fn) -> int:
 
 
 def _step_add(args) -> int:
-    return _add(args, "steps", lambda st: task.add_step(st, args.title, _file_list(args.files), args.check))
+    return _add(args, "steps", lambda st: task.add_step(st, args.title, _file_list(args.files), args.check,
+                                                        args.branch))
 
 
 def _step_edit(args) -> int:
-    if args.title is None and args.files is None and args.check is None:
-        raise _UsageError("nothing to change: pass --title, --files or --check")
+    if args.title is None and args.files is None and args.check is None and args.branch is None:
+        raise _UsageError("nothing to change: pass --title, --files, --check or --branch")
     files = None if args.files is None else _file_list(args.files)
-    return _change(args, lambda st: task.edit_step(st, args.id, args.title, files, args.check), f"step {args.id} changed")
+    return _change(args, lambda st: task.edit_step(st, args.id, args.title, files, args.check, args.branch),
+                   f"step {args.id} changed")
+
+
+def _task_stack(args) -> int:
+    if args.clear == bool(args.branches):
+        raise _UsageError("pass the branches, bottom first, or --clear")
+    message = "stack cleared: the task ships as one PR" if args.clear else \
+        "stack: " + " -> ".join(args.branches) + f" ({args.branches[0]} targets the base branch)"
+    return _change(args, lambda st: task.set_stack(st, args.branches), message)
+
+
+def _branch(store) -> Optional[str]:
+    """Branch checked out, for the verify and review records; None when detached or not in git."""
+    return config.branch(store.root)
 
 
 def _file_list(text: str) -> List[str]:

@@ -296,6 +296,7 @@ class PreToolUseTest(HookCase):
         out = self.bash('git push && gh pr create --title "x"')["hookSpecificOutput"]
         self.assertEqual(out["permissionDecision"], "deny")
         self.assertIn("makeitso ship", out["permissionDecisionReason"])
+        self.assertIn("makeitso task stack", out["permissionDecisionReason"])
         self.assertIsNone(self.bash('gh pr create --title "x"'))
 
     def test_other_commands_pass(self):

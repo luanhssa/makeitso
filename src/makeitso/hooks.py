@@ -229,7 +229,8 @@ def _pre_tool_use(store: Store, payload: dict) -> Optional[dict]:
     if not _unwarned(store, payload, [("gh-pr-create", "")]):
         return None
     reason = ("makeitso: open the pull request with `makeitso ship`, which writes what is missing in the "
-              "PR body. To use gh pr create anyway, run the same command again.")
+              "PR body. A task split into stacked PRs: `makeitso task stack <bottom branch> <next>...`, then "
+              "`makeitso ship` opens them all. To use gh pr create anyway, run the same command again.")
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                    "permissionDecisionReason": reason}}
 

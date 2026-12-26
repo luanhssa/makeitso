@@ -60,6 +60,18 @@ class GitHubPRs:
         pulls = self._api("GET", f"repos/{self.repo}/pulls?state=open&head={head}", None) or []
         return _pr(pulls[0]) if pulls else None
 
+    def find_merged(self, branch: str, origin: Optional[str] = None) -> Optional[dict]:
+        """The merged PR of a branch, if it has one."""
+        owner = self._head_repo(origin).split("/")[0]
+        head = quote(f"{owner}:{branch}", safe=":/")
+        pulls = self._api("GET", f"repos/{self.repo}/pulls?state=closed&head={head}", None) or []
+        done = [p for p in pulls if p.get("merged_at")]
+        return _pr(done[0]) if done else None
+
+    def is_fork(self, origin: Optional[str]) -> bool:
+        """Whether branches are pushed to another repository than the PR's."""
+        return self._head_repo(origin).lower() != self.repo.lower()
+
     def create(self, title: str, branch: str, base: str, body: str, origin: Optional[str] = None,
                draft: bool = False) -> dict:
         data = {"title": title, "head": branch, "base": base, "body": body}
@@ -81,10 +93,12 @@ class GitHubPRs:
         kept = [a.get("login") for a in raw.get("assignees") or []]
         return login if login in kept else None  # no push access: GitHub drops the assignee silently
 
-    def update(self, number: int, body: str, title: Optional[str] = None) -> dict:
+    def update(self, number: int, body: str, title: Optional[str] = None, base: Optional[str] = None) -> dict:
         data = {"body": body}
         if title:
             data["title"] = title
+        if base:
+            data["base"] = base
         return _pr(self._api("PATCH", f"repos/{self.repo}/pulls/{number}", data))
 
     def feedback(self, number: int) -> dict:

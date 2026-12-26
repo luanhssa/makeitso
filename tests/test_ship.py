@@ -40,8 +40,15 @@ class FakeRepo:
     def dirty_files(self):
         return self._dirty
 
-    def changed_files(self, base):
+    def changed_files(self, base, head="HEAD"):
+        self.diffs = getattr(self, "diffs", []) + [(base, head)]
         return self.changed
+
+    def branch_tree(self, branch):
+        return self.trees[branch]
+
+    def is_ancestor(self, older, newer):
+        return older not in getattr(self, "behind", ())
 
     def push(self, branch):
         self.pushed.append(branch)
@@ -52,6 +59,7 @@ class FakePRs:
         self.repo = REPO
         self.prs = {}
         self.login = "luan"  # None: GitHub drops the assignee
+        self.merged = []
         self.no_drafts = False
 
     def find(self, branch, origin=None):
@@ -65,15 +73,23 @@ class FakePRs:
                        "branch": branch, "base": base, "body": body, "draft": draft, "assignees": []}
         return dict(self.prs[n])
 
+    def find_merged(self, branch, origin=None):
+        return next((dict(p) for p in self.merged if p["branch"] == branch), None)
+
+    def is_fork(self, origin):
+        return origin != REPO
+
     def assign_author(self, number):
         if self.login:
             self.prs[number]["assignees"].append(self.login)
         return self.login
 
-    def update(self, number, body, title=None):
+    def update(self, number, body, title=None, base=None):
         self.prs[number]["body"] = body
         if title:
             self.prs[number]["title"] = title
+        if base:
+            self.prs[number]["base"] = base
         return dict(self.prs[number])
 
 
@@ -332,6 +348,118 @@ class ShipCommandTest(unittest.TestCase):
         self.assertIn("gates: art-inspect", err)
 
 
+class StackShipTest(unittest.TestCase):
+    """A task split into two stacked PRs: feat/dados below, feat/ui on top."""
+    TOP = "b" * 40
+    cli = ShipCommandTest.cli
+
+    def setUp(self):
+        ShipCommandTest.setUp(self)
+        self.repo._branch = "feat/ui"
+        self.repo.changed = ["game/player.gd"]
+        self.repo.trees = {"feat/dados": "c" * 40, "feat/ui": self.TOP}
+        self.cli("task", "stack", "feat/dados", "feat/ui")
+
+    def test_opens_each_pr_on_the_branch_below(self):
+        self.cli("task", "step", "add", "Tabela de vida", "--branch", "feat/dados")
+        self.cli("task", "step", "add", "Barra na tela", "--branch", "feat/ui")
+        report = json.loads(self.cli("ship", "--title", "feat: barra de vida")[1])
+        self.assertEqual(self.repo.pushed, ["feat/dados", "feat/ui"])
+        low, top = self.prs.prs[100], self.prs.prs[101]
+        self.assertEqual((low["branch"], low["base"], top["branch"], top["base"]),
+                         ("feat/dados", "main", "feat/ui", "feat/dados"))
+        self.assertEqual((low["title"], top["title"]), ("Barra de vida (1/2)", "feat: barra de vida (2/2)"))
+        self.assertEqual([(e["branch"], e["pr"], e["base"]) for e in report["stack"]],
+                         [("feat/dados", 100, "main"), ("feat/ui", 101, "feat/dados")])
+        self.assertEqual((report["pr"], report["draft"]), (101, True))
+        self.assertEqual((low["draft"], low["assignees"]), (True, ["luan"]))
+        self.assertIn("Tarefa: #12\nStack 1/2: **#100** → #101", low["body"])
+        self.assertNotIn("Closes", low["body"])
+        self.assertIn("Closes #12\nStack 2/2: #100 → **#101**", top["body"])
+        self.assertIn("- [ ] Tabela de vida", low["body"])
+        self.assertNotIn("Barra na tela", low["body"])
+        self.assertIn("valem na branch do topo, `feat/ui`", low["body"])
+        state = self.store.load()
+        self.assertEqual((state["pr"]["number"], state["pr"]["base"], state["pr"]["sha"], state["task"]["branch"]),
+                         (101, "feat/dados", self.TOP, "feat/ui"))
+        self.assertEqual(self.repo.diffs[-1], ("main", "feat/ui"))
+
+    def test_verify_counts_on_the_top(self):
+        self.store.save(phases.record_verify(self.store.load(), self.TOP, True, "feat/ui"))
+        report = json.loads(self.cli("ship")[1])
+        self.assertNotIn("verify green on the code of feat/ui, the top of the stack", report["missing"])
+        self.assertIn("- Verify: verde no código do topo da stack", self.prs.prs[100]["body"])
+        self.assertIn("- Verify: verde no código deste PR", self.prs.prs[101]["body"])
+        self.store.save(phases.record_verify(self.store.load(), "d" * 40, True, "feat/dados"))
+        report = json.loads(self.cli("ship")[1])
+        self.assertIn("verify green on the code of feat/ui, the top of the stack", report["missing"])
+
+    def test_ship_from_the_lower_branch_keeps_the_top_text(self):
+        self.cli("ship")
+        self.prs.prs[101]["body"] = "texto do topo\n\n" + self.prs.prs[101]["body"]
+        self.prs.prs[101]["base"] = "main"  # opened by hand against the base
+        self.repo._branch = "feat/dados"
+        body = self.root / "pr.md"
+        body.write_text("## Problema\nDados.\n", encoding="utf-8")
+        report = json.loads(self.cli("ship", "--title", "feat: dados da vida", "--body-file", str(body))[1])
+        self.assertEqual([e["created"] for e in report["stack"]], [False, False])
+        low, top = self.prs.prs[100], self.prs.prs[101]
+        self.assertTrue(low["body"].startswith("## Problema\nDados.\n\n<!-- makeitso:pr -->"))
+        self.assertEqual(low["title"], "feat: dados da vida")
+        self.assertTrue(top["body"].startswith("texto do topo\n\n<!-- makeitso:pr -->"))
+        self.assertEqual(top["body"].count("<!-- makeitso:pr -->"), 1)
+        self.assertEqual(top["base"], "feat/dados")
+        self.assertEqual(self.store.load()["task"]["branch"], "feat/ui")
+
+    def test_lower_branch_the_top_does_not_hold(self):
+        self.store.save(phases.record_verify(self.store.load(), self.TOP, True, "feat/ui"))
+        self.repo.behind = ["feat/dados"]
+        report = json.loads(self.cli("ship")[1])
+        self.assertIn("bring feat/dados into feat/ui (merge or rebase): verify and review on feat/ui do not cover it",
+                      report["missing"])
+        self.assertIn("- Verify: verde, mas **em outro código**", self.prs.prs[100]["body"])
+        self.assertIn("- Verify: verde no código deste PR", self.prs.prs[101]["body"])
+
+    def test_merged_lower_pr_leaves_the_stack(self):
+        self.prs.merged = [{"number": 90, "url": "u90", "branch": "feat/dados", "base": "main", "body": ""}]
+        report = json.loads(self.cli("ship")[1])
+        self.assertEqual(self.repo.pushed, ["feat/ui"])
+        self.assertEqual(list(self.prs.prs), [100])
+        self.assertEqual(self.prs.prs[100]["base"], "main")
+        self.assertEqual(report["stack"][0], {"branch": "feat/dados", "pr": 90, "url": "u90", "merged": True})
+        self.assertIn("Closes #12\nStack 2/2: #90 → **#100**", self.prs.prs[100]["body"])
+        self.repo._branch = "feat/dados"
+        self.assertIn("was merged (#90): ship from feat/ui", self.cli("ship")[2])
+
+    def test_refuses_a_fork(self):
+        self.repo.origin = lambda: "alice/game"
+        code, _, err = self.cli("ship")
+        self.assertEqual(code, 2)
+        self.assertIn("origin is a fork", err)
+        self.assertEqual(self.repo.pushed, [])
+
+    def test_refuses_a_branch_out_of_the_stack(self):
+        self.repo._branch = "feat/outra"
+        code, _, err = self.cli("ship")
+        self.assertEqual(code, 2)
+        self.assertIn("not in the task's stack", err)
+        self.assertEqual(self.repo.pushed, [])
+
+    def test_stack_commands(self):
+        self.assertIn("is not in the stack", self.cli("task", "step", "add", "x", "--branch", "feat/zzz")[2])
+        self.cli("task", "step", "add", "x", "--branch", "feat/dados")
+        self.assertIn("steps still go in feat/dados", self.cli("task", "stack", "feat/a", "feat/b")[2])
+        self.assertIn("at least 2", self.cli("task", "stack", "feat/a")[2])
+        self.assertIn("twice", self.cli("task", "stack", "feat/a", "feat/a")[2])
+        self.assertEqual(self.cli("task", "stack")[0], 2)
+        self.cli("task", "step", "edit", "1", "--branch", "")
+        self.assertEqual(self.cli("task", "stack", "--clear")[0], 0)
+        state = self.store.load()
+        self.assertNotIn("stack", state["task"])
+        self.assertNotIn("branch", state["steps"][0])
+        self.assertIn("has no stack", self.cli("task", "step", "edit", "1", "--branch", "feat/dados")[2])
+
+
 class FeedbackTest(unittest.TestCase):
     def api(self, method, path, body):
         self.assertEqual((method, path), ("POST", "graphql"))
@@ -417,6 +545,8 @@ class PRsApiTest(unittest.TestCase):
         self.assertEqual(prs.create("t", "feat/x", "main", "b")["number"], 5)
         prs.update(5, "b2")
         self.assertEqual(calls[-1], ("PATCH", "repos/acme/game/pulls/5", {"body": "b2"}))
+        prs.update(5, "b3", base="feat/a")
+        self.assertEqual(calls[-1][2], {"body": "b3", "base": "feat/a"})
 
     def prs(self, origins=None):
         """GitHubPRs of acme/game; origins maps owner/name to its full_name on GitHub."""
@@ -434,6 +564,18 @@ class PRsApiTest(unittest.TestCase):
             return {"full_name": name}
 
         return forge.GitHubPRs("acme/game", api=api)
+
+    def test_find_merged_and_fork(self):
+        def api(method, path, body):
+            if path.startswith("repos/alice/"):
+                return {"full_name": "alice/game"}
+            return [{"number": 3, "html_url": "u", "merged_at": None},
+                    {"number": 4, "html_url": "u", "merged_at": "2026-01-01T00:00:00Z"}]
+
+        prs = forge.GitHubPRs("acme/game", api=api)
+        self.assertEqual(prs.find_merged("feat/x")["number"], 4)
+        self.assertFalse(prs.is_fork("acme/game"))
+        self.assertTrue(prs.is_fork("alice/game"))
 
     def test_draft_and_assign_author(self):
         calls = []

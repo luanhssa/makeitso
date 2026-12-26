@@ -142,6 +142,7 @@ makeitso verify [filter]   # runs verify.command; only the unfiltered run is rec
                            # a green run already recorded for the same code is reused (--force runs again)
 makeitso task review approved|changes
 makeitso task step edit|remove <id>   # the plan changed on the way
+makeitso task stack <bottom> <next>... # split the task into stacked PRs (--clear: one PR again)
 makeitso task clear        # this checkout has no current task; the state is kept
 ```
 
@@ -187,6 +188,15 @@ A new pull request opens as a draft and assigned to the user `gh` is logged in a
 with `"ship": { "draft": false, "assign_author": false }`. An open pull request keeps its draft state and
 assignees; taking it out of draft is up to whoever opened it. On a repository that does not allow drafts, it opens
 ready for review, and the report says so.
+
+A task split into stacked PRs (`makeitso task stack feat/12-data feat/12-ui`, bottom first; steps take
+`--branch`) ships them all at once: `ship` pushes each branch and opens or updates its PR against the branch below
+it (the first against the base branch), fixing the base of a PR opened by hand. Every PR gets the makeitso section
+with its place in the stack (`Stack 1/2: **#101** → #102`). Only the top PR closes the issue, so merging the bottom
+one does not close it early. Verify, review and gates count on the top branch, which holds the whole stack.
+`--title` and `--body-file` go to the PR of the branch checked out; the others keep their text. A lower PR already
+merged leaves the stack, and the next one goes on the branch below it or on the base. A lower branch the top does
+not hold is reported as missing. Stacks need their branches in the PR's repository, not in a fork.
 
 `pr feedback` lists what still asks for attention: failed checks, unresolved review threads, reviews and
 comments, without bots. On a very long PR, a `warning` names the lists that did not fit.

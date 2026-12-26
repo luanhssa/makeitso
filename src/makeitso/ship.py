@@ -79,18 +79,31 @@ def closing_line(task_ref: str, code_repo: str, url: Optional[str] = None, lang:
     return f"{label}: {task_ref}"  # Jira key: no closing keyword
 
 
+def part_line(task_ref: str, code_repo: str, url: Optional[str] = None, lang: str = "en") -> str:
+    """Link to the task with no closing keyword: a lower PR of a stack must not close it when merged."""
+    label = i18n.t(lang, "task")
+    if url:
+        return f"{label}: [{task_ref}]({url})"
+    repo, _, num = task_ref.rpartition("#")
+    return f"{label}: #{num}" if repo == code_repo else f"{label}: {task_ref}"
+
+
 def section(state: dict, head_tree: str, gates: List[dict], code_repo: str, url: Optional[str] = None,
-            lang: str = "en") -> str:
+            lang: str = "en", place: Optional[dict] = None) -> str:
     """The part of the PR body makeitso owns, in the project language.
 
-    Only the closing line shows on the PR page; the status is for agents, so it sits in an HTML comment.
+    Only the closing line (and, in a stack, the PR's place in it) shows on the PR page; the status is for agents,
+    so it sits in an HTML comment. place: pos (from 1), prs (numbers, None when not open yet) and top branch.
+    In a stack head_tree is the top's, and only the top PR closes the task.
     """
     x = lambda key, **kw: i18n.t(lang, key, **kw)
     v, r = state.get("verify"), state.get("review")
+    top = place is None or place["pos"] == len(place["prs"])
+    here = "p_here" if top else "p_top"
     lines = [f"makeitso · {state['task']['ref']}", ""]
-    lines.append(f"- {x('verify')}: " + _rec_text(lang, v, head_tree, v and v["ok"], "green", "red"))
+    lines.append(f"- {x('verify')}: " + _rec_text(lang, v, head_tree, v and v["ok"], "green", "red", here))
     lines.append(f"- {x('review')}: " + _rec_text(lang, r, head_tree, r and r["verdict"] == "approved",
-                                                   "approved", "changes"))
+                                                   "approved", "changes", here))
     open_f = [f for f in state["findings"] if f["status"] == "open"]
     if open_f:
         lines.append(f"- {x('p_findings')}: " + "; ".join(f"{f['id']}. {f['text']}" for f in open_f))
@@ -102,9 +115,16 @@ def section(state: dict, head_tree: str, gates: List[dict], code_repo: str, url:
     if state["skips"]:
         lines.append(f"- {x('p_skips')}: " + "; ".join(
             f"{i18n.PHASE[lang][s['from']]} → {i18n.PHASE[lang][s['to']]}" for s in state["skips"]))
+    if place:
+        lines.append("- " + x("p_stack_top", branch=place["top"]))
     hidden = "\n".join(lines)
-    return "\n".join([START, closing_line(state["task"]["ref"], code_repo, url, lang),
-                      "<!--", COMMENT_END_RE.sub("- ->", hidden), "-->", END])
+    ref = state["task"]["ref"]
+    shown = [closing_line(ref, code_repo, url, lang) if top else part_line(ref, code_repo, url, lang)]
+    if place:
+        prs = " → ".join(("**{}**" if i + 1 == place["pos"] else "{}").format(f"#{n}" if n else "…")
+                         for i, n in enumerate(place["prs"]))
+        shown.append(x("p_stack", pos=place["pos"], n=len(place["prs"]), prs=prs))
+    return "\n".join([START, *shown, "<!--", COMMENT_END_RE.sub("- ->", hidden), "-->", END])
 
 
 def _bug_text(lang: str, bug: dict) -> str:
@@ -112,11 +132,11 @@ def _bug_text(lang: str, bug: dict) -> str:
     return f"{bug['id']}. {bug['text']}" + (f" ({sev})" if sev else "")
 
 
-def _rec_text(lang: str, rec, head_tree: str, good, yes: str, no: str) -> str:
+def _rec_text(lang: str, rec, head_tree: str, good, yes: str, no: str, here: str = "p_here") -> str:
     if not rec:
         return i18n.t(lang, "p_never")
     word = i18n.t(lang, yes) if good else f"**{i18n.t(lang, no)}**"
-    return i18n.t(lang, "p_here" if rec["sha"] == head_tree else "p_other", word=word)
+    return i18n.t(lang, here if rec["sha"] == head_tree else "p_other", word=word)
 
 
 def _files_text(lang: str, files: List[str]) -> str:
@@ -124,15 +144,20 @@ def _files_text(lang: str, files: List[str]) -> str:
     return shown + (i18n.t(lang, "files_more", n=len(files) - 3) if len(files) > 3 else "")
 
 
-def default_body(state: dict, lang: str = "en") -> str:
+def default_body(state: dict, lang: str = "en", branch: Optional[str] = None) -> str:
+    """Goal, criteria and steps. branch: only the steps of that branch of the stack (unassigned ones go on top)."""
     lines = []
     brief = state.get("brief")
     if brief:
         lines += [f"## {i18n.t(lang, 'b_goal')}", brief["goal"], ""]
         if brief.get("criteria"):
             lines += [f"## {i18n.t(lang, 'b_done')}"] + [f"- {c}" for c in brief["criteria"]] + [""]
-    if state["steps"]:
-        lines += [f"## {i18n.t(lang, 'b_steps')}"] + [f"- [{'x' if s['done'] else ' '}] {s['title']}" for s in state["steps"]] + [""]
+    steps = state["steps"]
+    if branch:
+        top = task.stack(state)[-1:] == [branch]
+        steps = [s for s in steps if s.get("branch") == branch or (top and not s.get("branch"))]
+    if steps:
+        lines += [f"## {i18n.t(lang, 'b_steps')}"] + [f"- [{'x' if s['done'] else ' '}] {s['title']}" for s in steps] + [""]
     return "\n".join(lines)
 
 
@@ -145,72 +170,113 @@ def compose(content: str, sect: str) -> str:
 # --- ship --------------------------------------------------------------------
 
 def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
-    """Push, open or update the PR, move the task to ship. Returns a report for the agent.
+    """Push, open or update the PR (every PR of a stack), move the task to ship. Returns a report for the agent.
 
     A new PR is a draft and assigned to its author unless the config says otherwise; an open PR keeps both.
+    title and body are for the PR of the branch checked out; the other PRs of a stack keep their text.
     """
     cfg = store.config
     opts = cfg.get("ship", {})
-    warnings = []
-    assignee = None
+    warnings: List[str] = []
     lang = i18n.language(cfg)
     base = cfg.get("base_branch") or repo.default_branch()
     state = store.load()
     branch = repo.branch()
     if branch in ("HEAD", base):
         raise ShipError(f"on {branch}: ship runs from the task branch, not {base}")
-    head_tree = repo.head_tree()
-    gates = pending_gates(cfg, state, repo.changed_files(base), head_tree)
+    stack = task.stack(state)
+    if stack and branch not in stack:
+        raise ShipError(f"on {branch}, which is not in the task's stack ({', '.join(stack)}): "
+                        "check out one of its branches or change it with task stack")
+    top = stack[-1] if stack else branch
+    # verify, review and gates count on the top of the stack, which holds all of it.
+    head_tree = repo.branch_tree(top) if stack else repo.head_tree()
+    gates = pending_gates(cfg, state, repo.changed_files(base, top) if stack else repo.changed_files(base), head_tree)
     ignored = path_matcher(cfg.get("ignore_dirty", []))
     dirty = [f for f in repo.dirty_files() if not ignored(f)]
 
     # The PR body shows the state as it will be saved, skip of this ship included.
     new_state, _ = phases.enter(state, "ship", head_tree, [g["name"] for g in gates]) if state["phase"] != "ship" else (state, [])
-    new_state = task.change(new_state, lambda s: s["task"].__setitem__("branch", branch))
+    new_state = task.change(new_state, lambda s: s["task"].__setitem__("branch", top))
 
     ref = state["task"]["ref"]
     url = store.backlog.url(ref)
-    repo.push(branch)
-    pr = prs.find(branch, repo.origin())
-    if pr is None:
-        content = body if body is not None else default_body(state, lang)
-        sect = section(new_state, head_tree, gates, prs.repo, url, lang)
-        args = (title or state["task"]["title"], branch, base, compose(content, sect), repo.origin())
-        draft = opts.get("draft", True)
-        try:
-            pr = prs.create(*args, draft=draft)
-        except BacklogError as exc:
-            if not (draft and exc.status == 422 and "draft" in str(exc).lower()):
-                raise
-            pr = prs.create(*args)  # draft PRs are not available on this repository's plan
-            warnings.append("this repository does not allow draft PRs; opened ready for review")
-        created = True
-        if opts.get("assign_author", True):
-            try:
-                assignee = prs.assign_author(pr["number"])
-            except BacklogError as exc:
-                warnings.append(f"could not assign the PR: {exc}")
-            else:
-                if assignee is None:
-                    warnings.append("could not assign the PR: GitHub did not keep the assignee")
-    else:
-        content = body if body is not None else pr["body"]
-        sect = section(new_state, head_tree, gates, prs.repo, url, lang)
-        pr = prs.update(pr["number"], compose(content, sect), title)
-        created = False
+    origin = repo.origin()
+    names = stack or [branch]
+    if stack and prs.is_fork(origin):
+        raise ShipError("a stack needs its branches in the PR's repository, and origin is a fork: "
+                        "push them there or ship one PR")
+    found = [prs.find(b, origin) for b in names]
+    # A lower PR already merged leaves the stack: the next one goes on the branch below it, or on the base.
+    merged = {}
+    for b, pr in zip(names[:-1], found):
+        done = None if pr else prs.find_merged(b, origin)
+        if done:
+            merged[b] = done
+    if branch in merged:
+        raise ShipError(f"the PR of {branch} was merged (#{merged[branch]['number']}): ship from {top}")
+    live = [b for b in names if b not in merged]
+    stale = [b for b in live[:-1] if not repo.is_ancestor(b, top)]
+    for b in live:
+        repo.push(b)
 
+    entries = []
+    for i, (b, pr) in enumerate(zip(names, found)):
+        if b in merged:
+            entries.append({"branch": b, "base": None, "pr": merged[b], "created": False, "assignee": None,
+                            "merged": True})
+            continue
+        below = live[:live.index(b)]
+        b_base = below[-1] if below else base
+        current = b == branch
+        if pr is None:
+            content = body if current and body is not None else default_body(state, lang, b if stack else None)
+            name = (title if current and title else state["task"]["title"]) + (f" ({i + 1}/{len(names)})" if stack else "")
+            sect = section(new_state, "" if b in stale else head_tree, gates, prs.repo, url, lang,
+                           _place(stack, i, entries))
+            pr, assignee = _create(prs, opts, warnings, (name, b, b_base, compose(content, sect), origin))
+            entries.append({"branch": b, "base": b_base, "pr": pr, "created": True, "assignee": assignee,
+                            "content": content})
+        else:
+            content = body if current and body is not None else pr["body"]
+            entries.append({"branch": b, "base": b_base, "pr": pr, "created": False, "assignee": None,
+                            "content": content})
+
+    # Each body gets the section only now, when every PR of the stack has its number.
+    for i, e in enumerate(entries):
+        if e.get("merged") or (e["created"] and not stack):
+            continue  # merged, or opened with its final section
+        # A lower branch the top does not hold: the checks on the top say nothing about its PR.
+        sect = section(new_state, "" if e["branch"] in stale else head_tree, gates, prs.repo, url, lang,
+                       _place(stack, i, entries))
+        new_base = e["base"] if stack and e["pr"].get("base") not in (None, e["base"]) else None
+        e["pr"] = prs.update(e["pr"]["number"], compose(e["content"], sect),
+                             title if e["branch"] == branch and not e["created"] else None, base=new_base)
+
+    top_e = entries[-1]
     # What the hooks need to see, without the network, that this delivery was merged.
-    shipped = {"number": pr["number"], "base": pr.get("base") or base, "sha": head_tree, "at": task.now()}
+    shipped = {"number": top_e["pr"]["number"], "base": top_e["pr"].get("base") or top_e["base"],
+               "sha": head_tree, "at": task.now()}
     new_state = task.change(new_state, lambda s: s.__setitem__("pr", shipped))
     store.save(new_state)  # only now: a push or PR that failed leaves the phase as it was
 
     missing = [phases.describe(m) for m in phases.missing(state, "ship", head_tree)]
     if not phases.verify_current(state, head_tree):
-        missing.insert(0, "verify green on the pushed code")
+        missing.insert(0, f"verify green on the code of {top}, the top of the stack" if stack
+                       else "verify green on the pushed code")
     missing += [f"gate {g['name']} ({g['why']})" for g in gates]
-    report = {"pr": pr["number"], "url": pr["url"], "created": created, "draft": pr.get("draft", False)}
-    if assignee:
-        report["assignee"] = assignee
+    for b in stale:
+        missing.append(f"bring {b} into {top} (merge or rebase): verify and review on {top} do not cover it")
+    pr = top_e["pr"]
+    report = {"pr": pr["number"], "url": pr["url"], "created": top_e["created"], "draft": pr.get("draft", False)}
+    assignees = [e["assignee"] for e in entries if e["assignee"]]
+    if assignees:
+        report["assignee"] = assignees[0]
+    if stack:
+        report["stack"] = [{"branch": e["branch"], "pr": e["pr"]["number"], "url": e["pr"]["url"], "merged": True}
+                           if e.get("merged") else
+                           {"branch": e["branch"], "base": e["base"], "pr": e["pr"]["number"], "url": e["pr"]["url"],
+                            "created": e["created"], "draft": e["pr"].get("draft", False)} for e in entries]
     report["missing"] = missing
     hint = store.backlog.hint("ship", ref)
     if hint:
@@ -218,5 +284,35 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
     if dirty:
         warnings.append("uncommitted changes are not in the PR")
     if warnings:
-        report["warning"] = "; ".join(warnings)
+        report["warning"] = "; ".join(dict.fromkeys(warnings))
     return report
+
+
+def _place(stack: List[str], i: int, entries: List[dict]) -> Optional[dict]:
+    """Where a PR sits in the stack, for its section; numbers not known yet are None."""
+    if not stack:
+        return None
+    numbers = [e["pr"]["number"] for e in entries] + [None] * (len(stack) - len(entries))
+    return {"pos": i + 1, "prs": numbers, "top": stack[-1]}
+
+
+def _create(prs, opts: dict, warnings: List[str], args: tuple):
+    """Open a PR as a draft and assign it, as the config says. Returns (pr, assignee login or None)."""
+    draft = opts.get("draft", True)
+    try:
+        pr = prs.create(*args, draft=draft)
+    except BacklogError as exc:
+        if not (draft and exc.status == 422 and "draft" in str(exc).lower()):
+            raise
+        pr = prs.create(*args)  # draft PRs are not available on this repository's plan
+        warnings.append("this repository does not allow draft PRs; opened ready for review")
+    assignee = None
+    if opts.get("assign_author", True):
+        try:
+            assignee = prs.assign_author(pr["number"])
+        except BacklogError as exc:
+            warnings.append(f"could not assign the PR: {exc}")
+        else:
+            if assignee is None:
+                warnings.append("could not assign the PR: GitHub did not keep the assignee")
+    return pr, assignee
