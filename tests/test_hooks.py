@@ -376,8 +376,8 @@ class GateTest(unittest.TestCase):
         (self.root / ".git").mkdir()
         (self.root / "sub").mkdir()
 
-    def gate(self, event, payload, cwd, python=None):
-        env = dict(os.environ, MAKEITSO_PYTHON=python or sys.executable)
+    def gate(self, event, payload, cwd, python=None, **extra):
+        env = dict(os.environ, MAKEITSO_PYTHON=python or sys.executable, **extra)
         text = payload if isinstance(payload, str) else json.dumps(payload)
         return subprocess.run([_bash(), str(ROOT / "bin" / "makeitso-hook"), event], input=text,
                               capture_output=True, text=True, encoding="utf-8", cwd=str(cwd), env=env)
@@ -395,6 +395,11 @@ class GateTest(unittest.TestCase):
         out = self.gate("session-start", {"cwd": str(self.root / "sub")}, self.root / "sub")
         self.assertEqual(out.returncode, 0)
         self.assertIn("no current task", json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"])
+
+    def test_without_path_conversion(self):
+        self.opt_in()
+        out = self.gate("session-start", {"cwd": str(self.root)}, self.root, MSYS_NO_PATHCONV="1")
+        self.assertIn("no current task", out.stdout)
 
     def test_cwd_from_payload(self):
         # The session started above the repo; the payload says where it is now.
@@ -499,9 +504,9 @@ class ShimTest(unittest.TestCase):
         self.folder = Path(tmp.name) / "my python (x86)"
         self.folder.mkdir()
 
-    def version(self, argv, python):
+    def version(self, argv, python, **extra):
         out = subprocess.run([*argv, "--version"], capture_output=True, text=True,
-                             env=dict(os.environ, MAKEITSO_PYTHON=python))
+                             env=dict(os.environ, MAKEITSO_PYTHON=python, **extra))
         self.assertEqual((out.returncode, out.stdout.strip()), (0, f"makeitso {__version__}"), out.stderr)
 
     @unittest.skipUnless(_bash(), "bash not found")
@@ -513,6 +518,28 @@ class ShimTest(unittest.TestCase):
         self.version(shim, script.as_posix())
         if " " not in sys.executable:
             self.version(shim, f"{Path(sys.executable).as_posix()} -B")
+
+    @unittest.skipUnless(_bash(), "bash not found")
+    def test_bash_without_path_conversion(self):
+        # Git Bash turns /c/... into C:/... for Windows programs, unless this variable is set.
+        self.version([_bash(), str(ROOT / "bin" / "makeitso")], Path(sys.executable).as_posix(), MSYS_NO_PATHCONV="1")
+
+    @unittest.skipIf(os.name == "nt", "fakes a Windows Python")
+    @unittest.skipUnless(_bash(), "bash not found")
+    def test_bash_converts_only_for_windows_python(self):
+        tools = self.folder / "tools"
+        tools.mkdir()
+        fakes = {"cygpath": 'echo "C:$2"', "nt": '[ "$1" = -c ] && printf nt || echo "$2"',
+                 "posix": '[ "$1" = -c ] && printf posix || echo "$2"'}
+        for name, body in fakes.items():
+            (tools / name).write_text(f"#!/usr/bin/env bash\n{body}\n", encoding="utf-8")
+            (tools / name).chmod(0o755)
+        run_py = f"{ROOT.as_posix()}/src/run.py"
+        for name, want in (("nt", "C:" + run_py), ("posix", run_py)):
+            with self.subTest(name):
+                env = dict(os.environ, MAKEITSO_PYTHON=str(tools / name), PATH=f"{tools}{os.pathsep}{os.environ['PATH']}")
+                out = subprocess.run([_bash(), str(ROOT / "bin" / "makeitso")], capture_output=True, text=True, env=env)
+                self.assertEqual(out.stdout.strip(), want, out.stderr)
 
     @unittest.skipUnless(os.name == "nt", "cmd shim")
     def test_cmd(self):

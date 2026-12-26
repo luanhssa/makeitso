@@ -11,7 +11,9 @@ for py in "${MAKEITSO_PYTHON:-}" python3 python "py -3"; do
     read -r -a cmd <<<"$py"
   fi
   # The check also skips the Microsoft Store stub, which exits non-zero.
-  if "${cmd[@]}" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+  if os="$("${cmd[@]}" -c 'import os, sys; sys.stdout.write(os.name); sys.exit(sys.version_info < (3, 9))' 2>/dev/null)"; then
+    # Windows Python needs C:/..., and Git Bash does not convert /c/... by itself with MSYS_NO_PATHCONV=1.
+    if [ "$os" = nt ] && command -v cygpath >/dev/null 2>&1; then root="$(cygpath -m "$root")"; fi
     exec "${cmd[@]}" -I "$root/src/run.py" "$@"
   fi
 done
