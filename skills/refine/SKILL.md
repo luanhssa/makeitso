@@ -48,8 +48,10 @@ Verdict in one line with the reason, worded in the language you write in: **read
 (non-blocking open question) or **blocked** (blocking question, contradiction or an issue to split).
 
 Record the brief: `makeitso task start <ref>` (it starts at intake and creates no branch), then
-`makeitso task brief --goal "..." --criterion "..." --out "..."`. Assumptions and open questions go into the
-issue comment below, not the state.
+`makeitso task brief --goal "..." --criterion "..." --out "..."`. Each assumption, open question or known weakness
+that can change the plan also goes into the state, in one short sentence:
+`makeitso task open add "..." --kind assumption|question|weakness`. The plan is often made in another session, which
+reads only the state. The rest stays in the issue comment below.
 
 Show the user in up to 15 lines: verdict, what was answered, assumptions, open questions, contradictions.
 

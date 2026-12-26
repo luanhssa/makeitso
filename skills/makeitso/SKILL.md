@@ -52,6 +52,8 @@ purpose.
    behavior, acceptance criteria that can be checked, out of scope. Record it with
    `makeitso task brief --goal "..." --criterion "..." --out "..."` (repeat `--criterion`/`--out`).
    A brief from `/makeitso:refine` is already in the state: ask only what is still open.
+   A limitation you know of and leave behind, here or in any later phase: `makeitso task open add "..." --kind weakness`,
+   never only a note in the chat. `makeitso next` warns until it has a destination.
 3. **Plan.** Follow `makeitso:plan`. High risk: show a summary of up to 10 lines and ask for approval once.
 4. **Implement.** Trivial: edit yourself, `makeitso verify <filter>`, `makeitso task step done <id>`. Otherwise
    call `makeitso:implementer` with the repo path, the branch, the step ids and only the notes the steps do

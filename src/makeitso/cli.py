@@ -132,6 +132,20 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--out", action="append", default=[], help="out of scope (repeat)")
     s.set_defaults(func=lambda a: _change(a, lambda st: task.set_brief(st, a.goal, a.criterion, a.out), "brief set"))
 
+    opn = ts.add_parser("open", help="assumptions, questions and known weaknesses that must not get lost")
+    ops = opn.add_subparsers(metavar="<action>")
+    s = ops.add_parser("add")
+    s.add_argument("text")
+    s.add_argument("--kind", choices=task.KINDS, required=True)
+    s.set_defaults(func=_open_add)
+    s = ops.add_parser("settle", help="say what happens to it")
+    s.add_argument("id", type=int)
+    to = s.add_mutually_exclusive_group(required=True)
+    to.add_argument("--step", type=int, help="this step of the plan deals with it")
+    to.add_argument("--asked", action="store_true", help="it was put to the user")
+    to.add_argument("--accepted", action="store_true", help="it stays as it is, on purpose")
+    s.set_defaults(func=_open_settle)
+
     s = ts.add_parser("stack", help="split the task into stacked PRs, bottom branch first")
     s.add_argument("branches", nargs="*", metavar="branch")
     s.add_argument("--clear", action="store_true", help="ship the task as one PR again")
@@ -445,6 +459,18 @@ def _add(args, key: str, fn) -> int:
     state = store.save(_follow(store, fn(store.load())))
     print(f"{key[:-1]} {state[key][-1]['id']} added")
     return OK
+
+
+def _open_add(args) -> int:
+    store = args.store_factory(Path.cwd())
+    state = store.save(task.add_open(store.load(), args.text, args.kind))
+    print(f"open item {state['open'][-1]['id']} added; settle it before ship")
+    return OK
+
+
+def _open_settle(args) -> int:
+    to = f"step {args.step}" if args.step is not None else "asked" if args.asked else "accepted"
+    return _change(args, lambda st: task.settle_open(st, args.id, to), f"open item {args.id}: {to}")
 
 
 def _add_defect(args, key: str, fn) -> int:

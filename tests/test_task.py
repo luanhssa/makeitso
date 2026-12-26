@@ -91,5 +91,21 @@ class CommentTest(unittest.TestCase):
             task.parse(body)
 
 
+class OpenItemsTest(unittest.TestCase):
+    def test_settle_and_step_removed(self):
+        s = task.add_step(task.new("acme/game#1", "x", "medium"), "um", [], None)
+        self.assertNotIn("open", s)
+        s = task.add_open(task.add_open(s, "lento com 1000 itens", "weakness"), "assumi pt-BR", "assumption")
+        self.assertEqual([i["id"] for i in task.unsettled(s)], [1, 2])
+        s = task.settle_open(task.settle_open(s, 1, "step 1"), 2, "accepted")
+        self.assertEqual(task.unsettled(s), [])
+        s = task.set_brief(s, "outro objetivo", [], [])  # a new brief keeps them
+        self.assertEqual(len(s["open"]), 2)
+        self.assertEqual([i["id"] for i in task.unsettled(task.remove_step(s, 1))], [1])
+        for item, to in ((9, "asked"), (1, "step 7")):
+            with self.subTest(to), self.assertRaises(task.TaskError):
+                task.settle_open(s, item, to)
+
+
 if __name__ == "__main__":
     unittest.main()

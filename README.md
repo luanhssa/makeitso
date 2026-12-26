@@ -146,6 +146,9 @@ makeitso verify [filter]   # runs verify.command; only the unfiltered run is rec
                            # a green run already recorded for the same code is reused (--force runs again)
 makeitso task review approved|changes
 makeitso task step edit|remove <id>   # the plan changed on the way
+makeitso task open add "<text>" --kind assumption|question|weakness
+                           # what is known and fragile; next warns until each one is settled
+makeitso task open settle <id> --step <id>|--asked|--accepted
 makeitso task stack <bottom> <next>... # split the task into stacked PRs (--clear: one PR again)
 makeitso task clear        # this checkout has no current task; the state is kept
 ```

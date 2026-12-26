@@ -186,6 +186,9 @@ def section(state: dict, head_tree: str, gates: List[dict], code_repo: str, url:
     open_b = [b for b in state["bugs"] if b["status"] == "open"]
     if open_b:
         lines.append(f"- {x('p_bugs')}: " + "; ".join(_bug_text(lang, b) for b in open_b))
+    unsettled = task.unsettled(state)
+    if unsettled:
+        lines.append(f"- {x('p_open')}: " + "; ".join(f"{i['id']}. {i['text']}" for i in unsettled))
     for g in gates:
         lines.append("- " + x("p_gate", name=g["name"], why=x("why_" + g["why"]), files=_files_text(lang, g["files"])))
     if state["skips"]:
@@ -350,6 +353,9 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
         missing.insert(0, f"verify green on the code of {top}, the top of the stack" if stack
                        else "verify green on the pushed code")
     missing += [f"gate {g['name']} ({g['why']}{': ' + g['note'] if g.get('note') else ''})" for g in gates]
+    unsettled = task.unsettled(state)
+    if unsettled:
+        missing.append("open items with no destination: " + "; ".join(f"{i['id']}. {i['text']}" for i in unsettled))
     for b in stale:
         missing.append(f"bring {b} into {top} (merge or rebase): verify and review on {top} do not cover it")
     pr = top_e["pr"]

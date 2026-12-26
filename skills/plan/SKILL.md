@@ -15,6 +15,10 @@ confirm it in the code before writing the steps. False: the steps add what is mi
 The task sends or changes an event, a message or an API field: before the steps, find who consumes it, by its exact
 name (how: "Follow it to the consumer" in `makeitso:review`). No consumer: ask the user before planning on top of it.
 
+Settle every item under `open` in the state (assumptions, questions, known weaknesses): a step deals with it
+(`makeitso task open settle <id> --step <step>`), you put it to the user (`--asked`) or it stays as it is on purpose
+(`--accepted`, and say why to the user). A weakness you find while planning goes in with `makeitso task open add`.
+
 ## Steps
 
 Each step is recorded with

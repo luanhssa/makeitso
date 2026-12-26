@@ -34,6 +34,21 @@
         "out_of_scope": { "type": "array", "items": { "type": "string", "minLength": 1 } }
       }
     },
+    "open": {
+      "type": "array",
+      "description": "What the refinement or the work left fragile. Without 'to', nobody decided what to do with it.",
+      "items": {
+        "type": "object",
+        "required": ["id", "text", "kind"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "integer", "minimum": 1 },
+          "text": { "type": "string", "minLength": 1 },
+          "kind": { "enum": ["assumption", "question", "weakness"] },
+          "to": { "type": "string", "pattern": "^(step [0-9]+|asked|accepted)$", "description": "A step deals with it, it was put to the user, or it is accepted as it is." }
+        }
+      }
+    },
     "steps": {
       "type": "array",
       "items": {
