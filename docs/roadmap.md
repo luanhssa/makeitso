@@ -49,7 +49,6 @@ Nothing blocks.
 ## Next
 
 - Run a high-risk task to the end, with the `reviewer` agent.
-- Confirm Python 3.9 on macOS.
 
 ## Open questions
 

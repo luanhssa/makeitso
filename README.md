@@ -217,8 +217,8 @@ data as JSON in fewer tokens for the agent. Use `--format json`, or set `MAKEITS
 python -m unittest discover -s tests -t .
 ```
 
-Python standard library only. CI runs on Ubuntu and Windows with Python 3.9 and the latest; macOS is
-not in CI.
+Python standard library only. CI runs on Ubuntu and Windows with Python 3.9 and the latest, and on
+macOS with the system's own bash 3.2 and Python 3.9, the oldest supported.
 
 ## License
 
