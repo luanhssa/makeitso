@@ -201,6 +201,40 @@ class TaskCommandsTest(unittest.TestCase):
         self.assertEqual(json.loads(out)["title"], "Barra de vida")
         self.assertNotIn("body", json.loads(out))
 
+    def test_issue_show_without_config(self):
+        from makeitso.cli import _store
+
+        self.factory = _store
+        here = Path(os.getcwd())
+        self.addCleanup(os.chdir, here)
+        with tempfile.TemporaryDirectory() as above:
+            os.chdir(above)
+            with mock.patch("makeitso.backlog.github.GitHub", self.gh.adapter):
+                for ref in ("acme/game#12", "https://github.com/acme/game/issues/12"):
+                    with self.subTest(ref):
+                        code, out, err = self.cli("issue", "show", ref, "--format", "json")
+                        self.assertEqual((code, err), (0, ""))
+                        self.assertEqual(json.loads(out)["title"], "Barra de vida")
+                for ref in ("#12", "APP-12"):  # these need the config to say where the issue is
+                    with self.subTest(ref):
+                        code, _, err = self.cli("issue", "show", ref)
+                        self.assertEqual(code, 2)
+                        self.assertIn("no .claude/makeitso.json in this folder", err)
+            os.chdir(here)  # Windows cannot delete the current folder
+
+    def test_no_config_names_the_repos_below(self):
+        from makeitso.cli import _no_config
+
+        with tempfile.TemporaryDirectory() as above:
+            self.assertNotIn("run it from", _no_config(Path(above)))
+            for i in range(7):
+                (Path(above) / f"r{i}" / ".claude").mkdir(parents=True)
+                (Path(above) / f"r{i}" / ".claude" / "makeitso.json").write_text("{}", encoding="utf-8")
+            (Path(above) / "other").mkdir()
+            msg = _no_config(Path(above))
+            self.assertIn(f"run it from a repo that has one: {(Path(above).resolve() / 'r0').as_posix()}, ", msg)
+            self.assertTrue(msg.endswith("/r4 and 2 more"), msg)
+
     def test_show_defaults_to_toon(self):
         self.cli("task", "start", "#12", "--risk", "low")
         self.cli("task", "step", "add", "Sinal, barra")
