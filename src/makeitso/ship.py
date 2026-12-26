@@ -36,8 +36,12 @@ def pending_gates(cfg: dict, state: dict, changed: List[str], tree: str, files_h
     for gate, hits, rec in _touched(cfg, state, changed):
         if rec and rec["ok"] and _same_files(gate, rec, tree, files_hash):
             continue
-        why = "never ran" if rec is None else ("failed" if not rec["ok"] else "ran on other code")
-        out.append({"name": gate["name"], "role": gate.get("role", ""), "files": hits, "why": why})
+        why = "never ran" if rec is None else "not checked" if rec.get("unchecked") else \
+            "failed" if not rec["ok"] else "ran on other code"
+        item = {"name": gate["name"], "role": gate.get("role", ""), "files": hits, "why": why}
+        if why == "not checked":
+            item["note"] = rec.get("note", "")
+        out.append(item)
     return out
 
 
@@ -99,27 +103,36 @@ def kept_gates(cfg: dict, state: dict, changed: List[str], tree: str, files_hash
     return out
 
 
-def record_gate(state: dict, name: str, tree: str, ok: bool, note: Optional[str], files: Optional[str] = None) -> dict:
-    """files: hash of the files in the gate's paths (git.files_hash); the record counts while they stay the same.
+def record_gate(state: dict, name: str, tree: str, ok: bool, note: Optional[str], files: Optional[str] = None,
+                unchecked: bool = False) -> dict:
+    """unchecked: something could not be checked, and note says what and why. It is neither a pass nor a failure.
+
+    files: hash of the files in the gate's paths (git.files_hash); the record counts while they stay the same.
 
     A failure stays in the record after a later pass: how many there were, and the reasons of the last ones.
     """
     def fn(s):
         last = next((g for g in s["gates"] if g["name"] == name), {})
         s["gates"] = [g for g in s["gates"] if g["name"] != name]
-        rec = {"name": name, "sha": tree, "ok": ok}
+        rec = {"name": name, "sha": tree, "ok": ok and not unchecked}
+        if unchecked:
+            rec["unchecked"] = True
         if files:
             rec["files"] = files
         if note:
             rec["note"] = note
-        failed = last.get("failed", 0) + (not ok)
+        failed = last.get("failed", 0) + _failed(rec)
         if failed:
             rec["failed"] = failed
-        past = last.get("past_fails", []) + ([last["note"]] if last and not last["ok"] and last.get("note") else [])
+        past = last.get("past_fails", []) + ([last["note"]] if _failed(last) and last.get("note") else [])
         if past:
             rec["past_fails"] = past[-PAST_FAILS:]
         s["gates"].append(rec)
     return task.change(state, fn)
+
+
+def _failed(rec: dict) -> bool:
+    return bool(rec) and not rec["ok"] and not rec.get("unchecked")
 
 
 # --- PR body -----------------------------------------------------------------
@@ -149,8 +162,8 @@ def section(state: dict, head_tree: str, gates: List[dict], code_repo: str, url:
             lang: str = "en", place: Optional[dict] = None) -> str:
     """The part of the PR body makeitso owns, in the project language.
 
-    Only the closing line (and, in a stack, the PR's place in it) shows on the PR page; the status is for agents,
-    so it sits in an HTML comment. place: pos (from 1), prs (numbers, None when not open yet) and top branch.
+    Only the closing line, what a gate could not check and, in a stack, the PR's place in it show on the PR page; the
+    status is for agents, so it sits in an HTML comment. place: pos (from 1), prs (numbers, None when not open yet) and top branch.
     In a stack head_tree is the top's, and only the top PR closes the task.
     """
     x = lambda key, **kw: i18n.t(lang, key, **kw)
@@ -177,11 +190,18 @@ def section(state: dict, head_tree: str, gates: List[dict], code_repo: str, url:
     hidden = "\n".join(lines)
     ref = state["task"]["ref"]
     shown = [closing_line(ref, code_repo, url, lang) if top else part_line(ref, code_repo, url, lang)]
+    # What nobody checked is for the person who merges, so it shows on the page.
+    shown += [x("p_unchecked", name=g["name"], note=_one_line(g["note"])) for g in gates if g["why"] == "not checked"]
     if place:
         prs = " → ".join(("**{}**" if i + 1 == place["pos"] else "{}").format(f"#{n}" if n else "…")
                          for i, n in enumerate(place["prs"]))
         shown.append(x("p_stack", pos=place["pos"], n=len(place["prs"]), prs=prs))
     return "\n".join([START, *shown, "<!--", COMMENT_END_RE.sub("- ->", hidden), "-->", END])
+
+
+def _one_line(text: str) -> str:
+    """Text written by an agent, safe in the visible part: one line, and no comment mark that would hide the rest."""
+    return re.sub(r"<!--|--!?>", "--", " ".join(text.split()))
 
 
 def _bug_text(lang: str, bug: dict) -> str:
@@ -323,7 +343,7 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
     if not phases.verify_current(state, head_tree):
         missing.insert(0, f"verify green on the code of {top}, the top of the stack" if stack
                        else "verify green on the pushed code")
-    missing += [f"gate {g['name']} ({g['why']})" for g in gates]
+    missing += [f"gate {g['name']} ({g['why']}{': ' + g['note'] if g.get('note') else ''})" for g in gates]
     for b in stale:
         missing.append(f"bring {b} into {top} (merge or rebase): verify and review on {top} do not cover it")
     pr = top_e["pr"]

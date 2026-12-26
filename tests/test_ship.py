@@ -165,6 +165,16 @@ class GatesTest(unittest.TestCase):
         clean = ship.record_gate(self.state(), "art-inspect", HEAD, True, None)
         self.assertNotIn("failed", clean["gates"][0])
 
+    def test_not_checked_is_neither_pass_nor_failure(self):
+        s = ship.record_gate(self.state(), "art-inspect", HEAD, False, "cor")
+        s = ship.record_gate(s, "art-inspect", HEAD, False, "cena não abre aqui", unchecked=True)
+        g = self.pending(CFG, s, ["game/assets/hp.png"])
+        self.assertEqual((g[0]["why"], g[0]["note"]), ("not checked", "cena não abre aqui"))
+        self.assertEqual((s["gates"][0]["failed"], s["gates"][0]["past_fails"]), (1, ["cor"]))
+        s = ship.record_gate(s, "art-inspect", HEAD, True, None)
+        self.assertEqual((s["gates"][0]["failed"], s["gates"][0]["past_fails"]), (1, ["cor"]))
+        self.assertNotIn("unchecked", s["gates"][0])
+
     def test_kept_gate_names_what_changed_outside(self):
         def kept(state, tree=HEAD, between=lambda _old, _new: ["a.gd", "b.gd", "c.gd", "d.gd"], files="f" * 40):
             return ship.kept_gates(CFG, state, ["game/assets/hp.png"], tree, lambda _t, _p: files, between)
@@ -379,6 +389,14 @@ class ShipCommandTest(unittest.TestCase):
         self.assertEqual(self.prs.prs[100]["base"], "develop")
         self.repo._branch = "develop"
         self.assertIn("not develop", self.cli("ship")[2])
+
+    def test_unchecked_gate_shows_on_the_page(self):
+        self.store.save(ship.record_gate(self.store.load(), "art-inspect", HEAD, False, "controle <!--\nfísico",
+                                         unchecked=True))
+        report = json.loads(self.cli("ship")[1])
+        self.assertIn("gate art-inspect (not checked: controle <!--\nfísico)", report["missing"])
+        page = re.sub(r"<!--.*?-->", "", self.prs.prs[100]["body"], flags=re.S)
+        self.assertIn("**Não conferido** (art-inspect): controle -- físico", page)
 
     def test_gate_kept_by_its_files(self):
         old = "b" * 40

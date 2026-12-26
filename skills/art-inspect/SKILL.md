@@ -43,9 +43,11 @@ Keep images lean: at most 1000 px on the longest side, cropped to what you are j
 ## 3. Record
 
 For each gate whose `role` is `art-inspect` and whose paths the branch touches:
-`makeitso task gate <name> pass|fail --note "<what was checked, with which commands; what you saw>"`.
+`makeitso task gate <name> pass|fail|unchecked --note "<what was checked, with which commands; what you saw>"`.
 Record `fail` before you fix anything, with every defect of that inspection in the note, then `pass` when a new
 inspection finds none. The state keeps both; a `pass` alone hides that the first version was wrong.
+Something you could not look at (a scene that does not open here, a check that does not run): `unchecked`, with what
+and why in the note, never `pass`. `ship` shows it on the PR.
 The gate counts while the files in its paths stay the same: a commit that changes one needs a new inspection, one
 that does not (docs, tests) keeps it. Code outside the paths can also change what is seen: `makeitso next` names it
 in a warning. If it does, inspect again and suggest the path for the gate to the user.

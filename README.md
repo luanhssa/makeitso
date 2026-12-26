@@ -181,13 +181,16 @@ it there are no reminders, and the `makeitso` command still works. They read onl
 ```
 makeitso ship --title "feat: barra de vida" --body-file pr.md
 makeitso pr feedback [number]
-makeitso task gate <name> pass|fail [--note "..."]
+makeitso task gate <name> pass|fail|unchecked [--note "..."]
 ```
 
 `ship` pushes the branch and opens the pull request, or updates it if it is already open. The agent writes the
 content (`--body-file`); makeitso appends its own section in the project language: verify and review on the pushed code,
 open findings and bugs, gates whose paths the branch touches and that did not pass, skipped phases, and
 `Closes #N`. Nothing blocks: what is missing goes into the PR and into the command output.
+
+A gate that could not be checked whole is `unchecked`, with `--note` naming what and why: it stays open and that note
+shows on the PR page, not only in the hidden part.
 
 A gate that fails needs `--note` with the defect. The failure stays in the state after a later pass, with the reasons of
 the last three, and `makeitso status` shows how many times the review and each gate asked for fixes.

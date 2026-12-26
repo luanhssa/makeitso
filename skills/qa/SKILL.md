@@ -34,13 +34,17 @@ need it to decide.
 - A bug belongs to this task when it breaks a criterion or this diff caused it. Otherwise it is out of scope:
   ask before opening a separate issue, in the project's bug format if it has one.
 - A fixed bug, confirmed by testing again: `makeitso task bug close <id>`.
-- A gate in the config whose `role` is `qa`: `makeitso task gate <name> pass|fail --note "<summary>"`.
-  Record `fail` with the bugs before anyone fixes them, then `pass` after testing again: the state keeps both. It
-  counts while the files in its paths stay the same: a commit that changes one means testing again. When
-  `makeitso next` warns about files outside the paths that change the behavior tested, test again too.
+- A gate in the config whose `role` is `qa`: `makeitso task gate <name> pass|fail|unchecked --note "<summary>"`.
+  Record `fail` with the bugs before anyone fixes them, then `pass` after testing again: the state keeps both.
+  `unchecked` when nothing failed but you could not check something: the note names each item and why.
+  The result counts while the files in the gate's paths stay the same: a commit that changes one means testing again.
+  When `makeitso next` warns about files outside the paths that change the behavior tested, test again too.
 
 ## Report
 
 To the user, in their language: the criteria table with evidence, the bugs recorded, the questions only they can
-answer, and one verdict line: **approved**, **approved with reservations** (list them) or **rejected** (an open
-blocker), worded in that language. A rejected delivery goes back to implement with the bug ids.
+answer, and one verdict line: **approved** (every criterion passed), **approved with reservations** (only
+open bugs that do not block: list them), **not fully checked** (name each item you could not check, why, and how the
+user can check it) or **rejected** (an open blocker), worded in that language. Something you could not check is never
+a reservation of an approval. With no `qa` gate to keep it, it also goes into the PR body. A rejected
+delivery goes back to implement with the bug ids.

@@ -73,7 +73,8 @@ purpose.
    ask for in PRs and commits (no rule: that of its last merged PRs); it pushes, adds the closing line and
    its status in a hidden HTML comment, and lists what is missing. A `next` in the report (Jira): do it with the Atlassian MCP. A missing gate: run the role skill its `role` names
    (`/makeitso:ui-inspect`, `/makeitso:art-inspect`, `/makeitso:qa`), which records it, or ask the user. Before `ship`, not after:
-   with a visual gate missing, ship only if the user agreed.
+   with a visual gate missing or `unchecked`, ship only if the user agreed. An `unchecked` gate says what nobody checked:
+   tell the user which items. Once they check them, record `pass` with that in the note.
    A task with a stack (`makeitso task stack`): run verify and review on the top branch; `ship` from any branch of
    the stack pushes them all and opens or updates each PR against the one below it. `--title` and `--body-file` go
    to the PR of the branch checked out; the report lists every PR under `stack`.

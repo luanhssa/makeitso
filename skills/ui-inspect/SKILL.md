@@ -48,7 +48,7 @@ say where.
 ## 4. Record
 
 For each gate whose `role` is `ui-inspect` and whose paths the branch touches:
-`makeitso task gate <name> pass|fail --note "<device; screens and states seen; design compared>"`.
+`makeitso task gate <name> pass|fail|unchecked --note "<device; screens and states seen; design compared>"`.
 Record `fail` before you fix anything, with the defects of that look in the note, then `pass` when a new look finds
 none. The state keeps both.
 The gate counts while the files in its paths stay the same: a commit that changes one needs a new look, only at what
@@ -56,7 +56,8 @@ that commit can change. Code outside the paths can also change a screen: `makeit
 does, look again and suggest the path for the gate to the user.
 
 Never record `pass` for a screen you did not open. If it cannot run here (no device, login, backend down), record
-`fail` with the reason and ask the user how to go on.
+`unchecked`, with the screens and states you could not open and why, and ask the user how to go on. `ship` shows it
+on the PR.
 
 Then show the user, in their language, the screenshots beside the design, what you checked and what still depends on
 their eye.
