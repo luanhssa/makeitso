@@ -202,20 +202,38 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
     ref = state["task"]["ref"]
     url = store.backlog.url(ref)
     origin = repo.origin()
-    parts = [(b, stack[i - 1] if i else base) for i, b in enumerate(stack)] if stack else [(branch, base)]
-    for b, _ in parts:
+    names = stack or [branch]
+    if stack and prs.is_fork(origin):
+        raise ShipError("a stack needs its branches in the PR's repository, and origin is a fork: "
+                        "push them there or ship one PR")
+    found = [prs.find(b, origin) for b in names]
+    # A lower PR already merged leaves the stack: the next one goes on the branch below it, or on the base.
+    merged = {}
+    for b, pr in zip(names[:-1], found):
+        done = None if pr else prs.find_merged(b, origin)
+        if done:
+            merged[b] = done
+    if branch in merged:
+        raise ShipError(f"the PR of {branch} was merged (#{merged[branch]['number']}): ship from {top}")
+    live = [b for b in names if b not in merged]
+    stale = [b for b in live[:-1] if not repo.is_ancestor(b, top)]
+    for b in live:
         repo.push(b)
 
     entries = []
-    for i, (b, b_base) in enumerate(parts):
+    for i, (b, pr) in enumerate(zip(names, found)):
+        if b in merged:
+            entries.append({"branch": b, "base": None, "pr": merged[b], "created": False, "assignee": None,
+                            "merged": True})
+            continue
+        below = live[:live.index(b)]
+        b_base = below[-1] if below else base
         current = b == branch
-        pr = prs.find(b, origin)
         if pr is None:
             content = body if current and body is not None else default_body(state, lang, b if stack else None)
-            name = title if current and title else state["task"]["title"]
-            if stack:
-                name += f" ({i + 1}/{len(parts)})" if not (current and title) else ""
-            sect = section(new_state, head_tree, gates, prs.repo, url, lang, _place(stack, i, entries))
+            name = (title if current and title else state["task"]["title"]) + (f" ({i + 1}/{len(names)})" if stack else "")
+            sect = section(new_state, "" if b in stale else head_tree, gates, prs.repo, url, lang,
+                           _place(stack, i, entries))
             pr, assignee = _create(prs, opts, warnings, (name, b, b_base, compose(content, sect), origin))
             entries.append({"branch": b, "base": b_base, "pr": pr, "created": True, "assignee": assignee,
                             "content": content})
@@ -226,9 +244,11 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
 
     # Each body gets the section only now, when every PR of the stack has its number.
     for i, e in enumerate(entries):
-        if e["created"] and not stack:
-            continue  # opened with its final section
-        sect = section(new_state, head_tree, gates, prs.repo, url, lang, _place(stack, i, entries))
+        if e.get("merged") or (e["created"] and not stack):
+            continue  # merged, or opened with its final section
+        # A lower branch the top does not hold: the checks on the top say nothing about its PR.
+        sect = section(new_state, "" if e["branch"] in stale else head_tree, gates, prs.repo, url, lang,
+                       _place(stack, i, entries))
         new_base = e["base"] if stack and e["pr"].get("base") not in (None, e["base"]) else None
         e["pr"] = prs.update(e["pr"]["number"], compose(e["content"], sect),
                              title if e["branch"] == branch and not e["created"] else None, base=new_base)
@@ -245,13 +265,17 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
         missing.insert(0, f"verify green on the code of {top}, the top of the stack" if stack
                        else "verify green on the pushed code")
     missing += [f"gate {g['name']} ({g['why']})" for g in gates]
+    for b in stale:
+        missing.append(f"bring {b} into {top} (merge or rebase): verify and review on {top} do not cover it")
     pr = top_e["pr"]
     report = {"pr": pr["number"], "url": pr["url"], "created": top_e["created"], "draft": pr.get("draft", False)}
     assignees = [e["assignee"] for e in entries if e["assignee"]]
     if assignees:
         report["assignee"] = assignees[0]
     if stack:
-        report["stack"] = [{"branch": e["branch"], "base": e["base"], "pr": e["pr"]["number"], "url": e["pr"]["url"],
+        report["stack"] = [{"branch": e["branch"], "pr": e["pr"]["number"], "url": e["pr"]["url"], "merged": True}
+                           if e.get("merged") else
+                           {"branch": e["branch"], "base": e["base"], "pr": e["pr"]["number"], "url": e["pr"]["url"],
                             "created": e["created"], "draft": e["pr"].get("draft", False)} for e in entries]
     report["missing"] = missing
     hint = store.backlog.hint("ship", ref)

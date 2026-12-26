@@ -153,6 +153,14 @@ class Repo:
         """Tree of a local branch's last commit."""
         return _git(self.root, "rev-parse", f"refs/heads/{branch}^{{tree}}")
 
+    def is_ancestor(self, older: str, newer: str) -> bool:
+        """Whether local branch newer holds every commit of local branch older."""
+        try:
+            _git(self.root, "merge-base", "--is-ancestor", f"refs/heads/{older}", f"refs/heads/{newer}")
+        except GitError:
+            return False
+        return True
+
     def changed_files(self, base: str, head: str = "HEAD") -> list:
         """Files changed on head (default: this branch) since it left base (origin/base when it exists)."""
         for ref in (f"origin/{base}", base):

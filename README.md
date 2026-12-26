@@ -194,7 +194,9 @@ A task split into stacked PRs (`makeitso task stack feat/12-data feat/12-ui`, bo
 it (the first against the base branch), fixing the base of a PR opened by hand. Every PR gets the makeitso section
 with its place in the stack (`Stack 1/2: **#101** → #102`). Only the top PR closes the issue, so merging the bottom
 one does not close it early. Verify, review and gates count on the top branch, which holds the whole stack.
-`--title` and `--body-file` go to the PR of the branch checked out; the others keep their text.
+`--title` and `--body-file` go to the PR of the branch checked out; the others keep their text. A lower PR already
+merged leaves the stack, and the next one goes on the branch below it or on the base. A lower branch the top does
+not hold is reported as missing. Stacks need their branches in the PR's repository, not in a fork.
 
 `pr feedback` lists what still asks for attention: failed checks, unresolved review threads, reviews and
 comments, without bots. On a very long PR, a `warning` names the lists that did not fit.

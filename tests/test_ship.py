@@ -47,6 +47,9 @@ class FakeRepo:
     def branch_tree(self, branch):
         return self.trees[branch]
 
+    def is_ancestor(self, older, newer):
+        return older not in getattr(self, "behind", ())
+
     def push(self, branch):
         self.pushed.append(branch)
 
@@ -56,6 +59,7 @@ class FakePRs:
         self.repo = REPO
         self.prs = {}
         self.login = "luan"  # None: GitHub drops the assignee
+        self.merged = []
         self.no_drafts = False
 
     def find(self, branch, origin=None):
@@ -68,6 +72,12 @@ class FakePRs:
         self.prs[n] = {"number": n, "url": f"https://github.com/{REPO}/pull/{n}", "title": title,
                        "branch": branch, "base": base, "body": body, "draft": draft, "assignees": []}
         return dict(self.prs[n])
+
+    def find_merged(self, branch, origin=None):
+        return next((dict(p) for p in self.merged if p["branch"] == branch), None)
+
+    def is_fork(self, origin):
+        return origin != REPO
 
     def assign_author(self, number):
         if self.login:
@@ -358,7 +368,7 @@ class StackShipTest(unittest.TestCase):
         low, top = self.prs.prs[100], self.prs.prs[101]
         self.assertEqual((low["branch"], low["base"], top["branch"], top["base"]),
                          ("feat/dados", "main", "feat/ui", "feat/dados"))
-        self.assertEqual((low["title"], top["title"]), ("Barra de vida (1/2)", "feat: barra de vida"))
+        self.assertEqual((low["title"], top["title"]), ("Barra de vida (1/2)", "feat: barra de vida (2/2)"))
         self.assertEqual([(e["branch"], e["pr"], e["base"]) for e in report["stack"]],
                          [("feat/dados", 100, "main"), ("feat/ui", 101, "feat/dados")])
         self.assertEqual((report["pr"], report["draft"]), (101, True))
@@ -400,6 +410,33 @@ class StackShipTest(unittest.TestCase):
         self.assertEqual(top["body"].count("<!-- makeitso:pr -->"), 1)
         self.assertEqual(top["base"], "feat/dados")
         self.assertEqual(self.store.load()["task"]["branch"], "feat/ui")
+
+    def test_lower_branch_the_top_does_not_hold(self):
+        self.store.save(phases.record_verify(self.store.load(), self.TOP, True, "feat/ui"))
+        self.repo.behind = ["feat/dados"]
+        report = json.loads(self.cli("ship")[1])
+        self.assertIn("bring feat/dados into feat/ui (merge or rebase): verify and review on feat/ui do not cover it",
+                      report["missing"])
+        self.assertIn("- Verify: verde, mas **em outro código**", self.prs.prs[100]["body"])
+        self.assertIn("- Verify: verde no código deste PR", self.prs.prs[101]["body"])
+
+    def test_merged_lower_pr_leaves_the_stack(self):
+        self.prs.merged = [{"number": 90, "url": "u90", "branch": "feat/dados", "base": "main", "body": ""}]
+        report = json.loads(self.cli("ship")[1])
+        self.assertEqual(self.repo.pushed, ["feat/ui"])
+        self.assertEqual(list(self.prs.prs), [100])
+        self.assertEqual(self.prs.prs[100]["base"], "main")
+        self.assertEqual(report["stack"][0], {"branch": "feat/dados", "pr": 90, "url": "u90", "merged": True})
+        self.assertIn("Closes #12\nStack 2/2: #90 → **#100**", self.prs.prs[100]["body"])
+        self.repo._branch = "feat/dados"
+        self.assertIn("was merged (#90): ship from feat/ui", self.cli("ship")[2])
+
+    def test_refuses_a_fork(self):
+        self.repo.origin = lambda: "alice/game"
+        code, _, err = self.cli("ship")
+        self.assertEqual(code, 2)
+        self.assertIn("origin is a fork", err)
+        self.assertEqual(self.repo.pushed, [])
 
     def test_refuses_a_branch_out_of_the_stack(self):
         self.repo._branch = "feat/outra"
@@ -527,6 +564,18 @@ class PRsApiTest(unittest.TestCase):
             return {"full_name": name}
 
         return forge.GitHubPRs("acme/game", api=api)
+
+    def test_find_merged_and_fork(self):
+        def api(method, path, body):
+            if path.startswith("repos/alice/"):
+                return {"full_name": "alice/game"}
+            return [{"number": 3, "html_url": "u", "merged_at": None},
+                    {"number": 4, "html_url": "u", "merged_at": "2026-01-01T00:00:00Z"}]
+
+        prs = forge.GitHubPRs("acme/game", api=api)
+        self.assertEqual(prs.find_merged("feat/x")["number"], 4)
+        self.assertFalse(prs.is_fork("acme/game"))
+        self.assertTrue(prs.is_fork("alice/game"))
 
     def test_draft_and_assign_author(self):
         calls = []

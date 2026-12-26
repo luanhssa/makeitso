@@ -235,6 +235,10 @@ class StackBranchTest(GitRepoCase):
         self.assertEqual(repo.branch_tree("feat/ui"), git(self.repo, "rev-parse", "feat/ui^{tree}"))
         self.assertEqual(repo.changed_files("main", "feat/ui"), ["dados.txt", "ui.txt"])
         self.assertEqual(repo.changed_files("main"), ["dados.txt"])
+        self.assertTrue(repo.is_ancestor("feat/dados", "feat/ui"))
+        self.write("dados.txt", "2\n")
+        self.commit()
+        self.assertFalse(repo.is_ancestor("feat/dados", "feat/ui"))
 
 
 if __name__ == "__main__":
