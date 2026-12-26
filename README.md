@@ -17,8 +17,9 @@ and the rules; hooks remind the agent at the right moments; skills are left for 
   because bare names such as `/plan`, `/review` and `/feedback` belong to Claude Code's own commands.
 - Judgment skills the flow loads on its own: `triage` (risk and size), `plan` (steps in the state) and
   `review` (findings and verdict for the current code).
-- Agents: `explorer` (Sonnet, read-only), `implementer` (Sonnet, one commit per step) and `reviewer`
-  (Opus, read-only, gets only the brief, for high-risk tasks).
+- Agents: `explorer` (Sonnet, read-only), `implementer` (Sonnet, one commit per step), `reviewer`
+  (Opus, read-only, gets only the brief, for high-risk tasks) and `inspector` (Opus, read-only, gets only the request,
+  the reference and the images, before a visual gate passes).
 - The `makeitso` script keeps the task state in a comment on the issue, so any machine can pick the task up,
   and validates every write.
 - Hooks remind instead of block: the current task and next step when a session starts, a note when a session

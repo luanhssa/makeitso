@@ -21,7 +21,7 @@ Nothing blocks.
   asks for the checks before `gh pr merge`.
 - **`ship`** opens the pull request even when something is missing, and says what is missing in the body.
 - **Skills** hold only judgment; deterministic work stays in the script. Agents: `explorer`, `implementer`,
-  `reviewer`.
+  `reviewer`, `inspector`.
 - **Output** for agents is TOON by default, JSON with `--format json`.
 
 ## Done
@@ -45,6 +45,10 @@ Nothing blocks.
 12. Hook cost in a folder without the config: about 30 ms per call on Windows, half of it starting bash.
 13. Visual gate for apps and sites (`ui-inspect`); an open gate keeps the evidence out of the ship phase.
 14. A merged pull request detaches its checkout from the task, read from the local git history.
+15. Independent visual inspector, measured on 16 sheets drawn by `evals/inspector` (10 with a planted defect, 6 good). One
+    run each: Opus refused 10 of 10 and named the right frame in all, and refused none of the good ones, for about 4
+    cents and 11 seconds a sheet. Sonnet also found 10 of 10, for 2 cents, and refused 1 good sheet. The figures are
+    simple and the defects clear, so real art should do worse.
 
 ## Next
 
