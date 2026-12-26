@@ -24,8 +24,11 @@ Input: `$ARGUMENTS`. Empty: list the assets missing for the current task (`makei
   options, build one sheet with the versions side by side, at most 1000 px on the longest side, cropped to what
   changed. Long generation loops go in a short session of their own.
 - **Inspect before showing**: every asset or screen created or changed goes through `/makeitso:art-inspect`
-  (you call it) before it reaches the user or a pull request. A frame made from a reference changes only the
-  part that moves; the rest is the reference, pixel for pixel.
+  (you call it) before it reaches the user or a pull request.
+- **Say what moves before you draw it**: write down, per animation, which parts take part and how.
+  A *retouch* over a drawing (a blink, a flag) changes only the part that moves; the rest is the reference, pixel for
+  pixel. A *full movement* (a strike, a jump, a walk; anything rendered from a 3D model) moves the whole body: weight,
+  hips, trunk and legs go with the arm. The inspection compares the frames with this list, in both directions.
 - **Stop retouching**: count each try with
   `makeitso task attempt "<asset>" --method "<how>" --result refused|same|better|accepted`. Two refusals by the user, or
   three tries in a row with no improvement: stop, say the cause, and change the method (another tool, model, reference)
