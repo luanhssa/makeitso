@@ -49,6 +49,23 @@
         }
       }
     },
+    "attempts": {
+      "type": "array",
+      "description": "Tries at something judged by eye or by trial (a piece of art, a tuning), one entry per item and method.",
+      "items": {
+        "type": "object",
+        "required": ["item", "method", "tries", "refused", "same"],
+        "additionalProperties": false,
+        "properties": {
+          "item": { "type": "string", "minLength": 1 },
+          "method": { "type": "string", "minLength": 1 },
+          "tries": { "type": "integer", "minimum": 1 },
+          "refused": { "type": "integer", "minimum": 0, "description": "Times the user refused the result." },
+          "same": { "type": "integer", "minimum": 0, "description": "Tries in a row that did not improve it." },
+          "accepted": { "type": "boolean" }
+        }
+      }
+    },
     "steps": {
       "type": "array",
       "items": {

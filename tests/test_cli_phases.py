@@ -98,6 +98,13 @@ class PhaseCommandsTest(GitRepoCase):
         self.assertIn("open item 1: step 1", self.cli("task", "open", "settle", "1", "--step", "1")[1])
         self.assertEqual(self.next()["warnings"], [])
 
+    def test_attempt_warns_at_the_limit(self):
+        args = ("task", "attempt", "espada", "--method", "retoque", "--result", "refused")
+        code, out, err = self.cli(*args)
+        self.assertEqual((code, out, err), (0, "attempt 1 at espada with retoque: refused\n", ""))
+        self.assertIn("warning: espada: refused 2 times", self.cli(*args)[2])
+        self.assertIn("espada: refused 2 times", self.next()["warnings"][0])
+
     def test_verify_pass_moves_evidence(self):
         self.assertEqual(self.next()["reached"], "verify")
         code, out, _ = self.cli("verify")

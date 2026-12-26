@@ -149,6 +149,8 @@ makeitso task step edit|remove <id>   # the plan changed on the way
 makeitso task open add "<text>" --kind assumption|question|weakness
                            # what is known and fragile; next warns until each one is settled
 makeitso task open settle <id> --step <id>|--asked|--accepted
+makeitso task attempt "<item>" --method "<how>" --result refused|same|better|accepted
+                           # warns after 2 refusals, or 3 tries in a row without improving, with one method
 makeitso task stack <bottom> <next>... # split the task into stacked PRs (--clear: one PR again)
 makeitso task clear        # this checkout has no current task; the state is kept
 ```

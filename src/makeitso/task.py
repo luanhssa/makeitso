@@ -17,6 +17,7 @@ PHASES = ["intake", "brief", "plan", "implement", "verify", "review", "ship"]
 MARKER = "<!-- makeitso:state v1 -->"
 ORIGINS = ["self", "reviewer", "gate", "user"]  # who found a finding or a bug
 KINDS = ["assumption", "question", "weakness"]
+ATTEMPT_RESULTS = ["refused", "same", "better", "accepted"]
 DATA_RE = re.compile(r"<!-- makeitso:data\n(.*?)\n-->", re.S)
 
 class TaskError(Exception):
@@ -98,6 +99,26 @@ def settle_open(state: dict, item_id: int, to: str) -> dict:
 
 def unsettled(state: dict) -> List[dict]:
     return [i for i in state.get("open", []) if "to" not in i]
+
+
+def add_attempt(state: dict, item: str, method: str, result: str) -> dict:
+    """Count a try at item with method. result is one of ATTEMPT_RESULTS; the last entry of an item is the one in use."""
+    def fn(s):
+        entries = s.setdefault("attempts", [])
+        entry = next((e for e in entries if e["item"] == item and e["method"] == method), None)
+        if entry:
+            entries.remove(entry)
+        else:
+            entry = {"item": item, "method": method, "tries": 0, "refused": 0, "same": 0}
+        entry["tries"] += 1
+        entry["refused"] += result == "refused"
+        # A refused try did not improve it either.
+        entry["same"] = entry["same"] + 1 if result in ("refused", "same") else 0
+        entry.pop("accepted", None)
+        if result == "accepted":
+            entry["accepted"] = True
+        entries.append(entry)
+    return change(state, fn)
 
 
 def set_risk(state: dict, risk: str) -> dict:

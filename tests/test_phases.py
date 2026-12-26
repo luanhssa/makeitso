@@ -155,6 +155,31 @@ class CountersTest(unittest.TestCase):
         self.assertIn("not a git repository", phases.warnings(state(), None)[0])
 
 
+class AttemptsTest(unittest.TestCase):
+    def tries(self, *results, s=None, method="retoque"):
+        s = s or state()
+        for r in results:
+            s = task.add_attempt(s, "espada", method, r)
+        return s
+
+    def test_limits(self):
+        for results, why in ((("refused", "refused"), "refused 2 times"), (("same",) * 3, "no better after 3 tries"),
+                             (("refused", "better", "refused"), "refused 2 times")):
+            with self.subTest(results):
+                self.assertIn(f"espada: {why} with the same method (retoque)",
+                              phases.warnings(self.tries(*results), TREE)[0])
+        for results in (("refused",), ("same", "same"), ("same", "same", "better", "same"),
+                        ("refused", "refused", "accepted")):
+            with self.subTest(results):
+                self.assertEqual(phases.warnings(self.tries(*results), TREE), [])
+
+    def test_another_method_starts_again_and_the_total_stays(self):
+        s = self.tries("refused", s=self.tries("refused", "refused"), method="modelo 3D")
+        self.assertEqual(phases.warnings(s, TREE), [])
+        self.assertIn("attempts: espada 3", phases.summary(s, TREE))
+        self.assertIn("modelo 3D", phases.warnings(self.tries("refused", s=s, method="modelo 3D"), TREE)[0])
+
+
 class StatusTest(unittest.TestCase):
     def test_portuguese_summary(self):
         s = task.mark_step(planned(), 1, True)
