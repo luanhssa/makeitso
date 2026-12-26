@@ -29,8 +29,11 @@ need it to decide.
 
 ## Record
 
-- Each bug: `makeitso task bug add "<steps; expected; actual>" --severity blocker|major|minor`. One bug per
-  entry. `blocker`: breaks a criterion or the main path; `major`: works around it with effort; `minor`: cosmetic.
+- Each bug: `makeitso task bug add "<steps; expected; actual>" --severity blocker|major|minor --by <who>`. One
+  bug per entry. `--by`: `gate` when this test found it, `user` when the user did. `blocker`: breaks a criterion or the main path; `major`: works around it with effort; `minor`: cosmetic.
+- A bug the user found after a gate passed takes `--gate <name>`, the gate that should have caught it (`none` when no
+  gate looks at that). The gate reopens: say which item of its checklist would have caught the bug, or propose one
+  for the project's role file.
 - A bug belongs to this task when it breaks a criterion or this diff caused it. Otherwise it is out of scope:
   ask before opening a separate issue, in the project's bug format if it has one.
 - A fixed bug, confirmed by testing again: `makeitso task bug close <id>`.

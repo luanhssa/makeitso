@@ -15,6 +15,7 @@ from makeitso.store import ConflictError, NoTaskError, Store
 MIN_PYTHON = (3, 9)
 FORMATS = ("toon", "json")
 FORMAT_ENV = "MAKEITSO_FORMAT"
+NO_GATE = "none"
 NAMED = 5  # folders an error names before "and N more"
 
 # Exit codes
@@ -166,7 +167,9 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("text")
     s.add_argument("--severity", choices=["blocker", "major", "minor"], required=True)
     s.add_argument("--file")
-    s.set_defaults(func=lambda a: _add(a, "findings", lambda st: task.add_finding(st, a.text, a.severity, a.file)))
+    _origin_args(s)
+    s.set_defaults(func=lambda a: _add_defect(a, "findings", lambda st, gate: task.add_finding(
+        st, a.text, a.severity, a.file, a.by, gate)))
     s = fs.add_parser("resolve")
     s.add_argument("id", type=int)
     s.set_defaults(func=lambda a: _change(a, lambda st: task.resolve_finding(st, a.id), f"finding {a.id} resolved"))
@@ -176,7 +179,9 @@ def _parser() -> argparse.ArgumentParser:
     s = bs.add_parser("add")
     s.add_argument("text")
     s.add_argument("--severity", choices=["blocker", "major", "minor"])
-    s.set_defaults(func=lambda a: _add(a, "bugs", lambda st: task.add_bug(st, a.text, a.severity)))
+    _origin_args(s)
+    s.set_defaults(func=lambda a: _add_defect(a, "bugs", lambda st, gate: task.add_bug(
+        st, a.text, a.severity, a.by, gate)))
     s = bs.add_parser("close")
     s.add_argument("id", type=int)
     s.set_defaults(func=lambda a: _change(a, lambda st: task.close_bug(st, a.id), f"bug {a.id} closed"))
@@ -195,6 +200,11 @@ def _parser() -> argparse.ArgumentParser:
 
 def _format_arg(p: argparse.ArgumentParser) -> None:
     p.add_argument("--format", choices=FORMATS, help=f"output format (default: ${FORMAT_ENV} or toon)")
+
+
+def _origin_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--by", choices=task.ORIGINS, help="who found it")
+    p.add_argument("--gate", help=f"with --by user: the gate that passed and missed it ({NO_GATE}: no gate looks at this)")
 
 
 class _UsageError(Exception):
@@ -434,6 +444,32 @@ def _add(args, key: str, fn) -> int:
     store = args.store_factory(Path.cwd())
     state = store.save(_follow(store, fn(store.load())))
     print(f"{key[:-1]} {state[key][-1]['id']} added")
+    return OK
+
+
+def _add_defect(args, key: str, fn) -> int:
+    """Add a finding or a bug. One the user found after a gate passed reopens that gate."""
+    gate = None if args.gate == NO_GATE else args.gate
+    if args.gate and args.by != "user":
+        raise _UsageError("--gate goes with --by user")
+    store = args.store_factory(Path.cwd())
+    state = store.load()
+    if args.by == "user" and not args.gate:
+        passed = [g["name"] for g in state["gates"] if g["ok"]]
+        if passed:
+            raise _UsageError(f"gates passed before the user found this ({', '.join(passed)}): add --gate with the one "
+                              f"that should have caught it, or --gate {NO_GATE}")
+    if gate and not any(g["name"] == gate for g in state["gates"]):
+        raise _UsageError(f"gate {gate} has no result in this task, so it missed nothing: use --gate {NO_GATE}")
+    was_ok = any(g["name"] == gate and g["ok"] for g in state["gates"])
+    state = fn(state, gate)
+    if was_ok:
+        state = ship.reopen_gate(state, gate, args.text)
+    state = store.save(_follow(store, state))
+    print(f"{key[:-1]} {state[key][-1]['id']} added")
+    if was_ok:
+        print(f"gate {gate} reopened: it passed and missed this. Which item of its checklist would have caught it? "
+              "Add that item to the project's file for the role")
     return OK
 
 

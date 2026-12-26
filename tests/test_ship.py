@@ -390,6 +390,32 @@ class ShipCommandTest(unittest.TestCase):
         self.repo._branch = "develop"
         self.assertIn("not develop", self.cli("ship")[2])
 
+    def test_defect_of_the_user_reopens_the_gate(self):
+        self.assertEqual(self.cli("task", "bug", "add", "sem som", "--by", "user")[0], 0)  # nothing passed yet
+        code, _, err = self.cli("task", "bug", "add", "x", "--by", "user", "--gate", "art-inspect")
+        self.assertEqual((code, "missed nothing" in err), (2, True))
+        self.store.save(ship.record_gate(self.store.load(), "art-inspect", HEAD, True, "ok", files="f" * 40))
+        code, _, err = self.cli("task", "bug", "add", "mão atravessa o corpo", "--by", "user")
+        self.assertEqual((code, "gates passed before the user found this (art-inspect)" in err), (2, True))
+        self.assertEqual(self.cli("task", "bug", "add", "outra coisa", "--by", "user", "--gate", "none")[0], 0)
+        self.assertTrue(self.store.load()["gates"][0]["ok"])
+        code, out, _ = self.cli("task", "bug", "add", "mão atravessa o corpo", "--by", "user", "--gate", "art-inspect")
+        self.assertEqual((code, "gate art-inspect reopened" in out), (0, True))
+        self.cli("task", "finding", "add", "pose dura", "--severity", "major", "--by", "user", "--gate", "art-inspect")
+        state = self.store.load()
+        gate = state["gates"][0]
+        self.assertEqual((gate["ok"], gate["failed"], gate["files"], gate["note"]),
+                         (False, 1, "f" * 40, "missed, found by the user: mão atravessa o corpo"))
+        self.assertEqual([(b["by"], b.get("missed_by")) for b in state["bugs"]],
+                         [("user", None), ("user", None), ("user", "art-inspect")])
+        with mock.patch.object(ship.git, "tree_or_none", return_value=None):
+            self.assertIn("achados pelo usuário: 4, passaram pelo portão art-inspect: 2", self.cli("status")[1])
+
+    def test_gate_is_only_for_defects_of_the_user(self):
+        self.assertEqual(self.cli("task", "bug", "add", "x", "--by", "gate", "--gate", "art-inspect")[0], 2)
+        self.cli("task", "finding", "add", "y", "--severity", "minor", "--by", "reviewer")
+        self.assertEqual(self.store.load()["findings"][0]["by"], "reviewer")
+
     def test_unchecked_gate_shows_on_the_page(self):
         self.store.save(ship.record_gate(self.store.load(), "art-inspect", HEAD, False, "controle <!--\nfísico",
                                          unchecked=True))
