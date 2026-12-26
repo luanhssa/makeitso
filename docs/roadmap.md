@@ -17,7 +17,8 @@ Nothing blocks.
 - **Phases** are free: the phase the evidence reaches is computed, moving forward without the conditions
   records a skip, and going back is always free.
 - **Hooks only remind**, with one exception: they detach a checkout from a task whose pull request was merged. SessionStart gives the current task and next step, Stop warns once about edits after
-  the last verify or an unfinished phase, PreToolUse points `gh pr create` to `makeitso ship`.
+  the last verify or an unfinished phase, PreToolUse points `gh pr create` to `makeitso ship` and
+  asks for the checks before `gh pr merge`.
 - **`ship`** opens the pull request even when something is missing, and says what is missing in the body.
 - **Skills** hold only judgment; deterministic work stays in the script. Agents: `explorer`, `implementer`,
   `reviewer`.

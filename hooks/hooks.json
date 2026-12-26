@@ -1,5 +1,5 @@
 {
-  "description": "makeitso reminders: task context at start or at the first tool call inside the repo, one reminder before stopping, ship instead of gh pr create.",
+  "description": "makeitso reminders: task context at start or at the first tool call inside the repo, one reminder before stopping, ship instead of gh pr create, checks before gh pr merge.",
   "hooks": {
     "SessionStart": [
       {

@@ -313,15 +313,43 @@ class PreToolUseTest(HookCase):
                     "cat > b.md <<'EOF'\ntext\nEOF\ngh pr create --body-file b.md",
                     "cat <<EOF | gh pr create -F -\ntext\nEOF"):
             with self.subTest(cmd):
-                self.assertTrue(hooks.opens_pr(cmd))
+                self.assertEqual(hooks.pr_actions(cmd), {"create"})
+                self.assertEqual(hooks.pr_actions(cmd.replace("create", "merge")), {"merge"})
         for cmd in ("echo gh pr create", 'echo "gh pr create"', "git commit -m 'docs: gh pr create'",
                     'git commit -m "say when\ngh pr create runs"', "grep -rn 'gh pr create' .", "# gh pr create",
                     "git commit -F - <<'EOF'\nfix\n\ngh pr create is turned back\nEOF",
                     'git commit -m "$(cat <<\'EOF\'\ngh pr create\nEOF\n)"', "gh pr created", "gh pr view"):
             with self.subTest(cmd):
-                self.assertFalse(hooks.opens_pr(cmd))
+                self.assertEqual(hooks.pr_actions(cmd), set())
+                self.assertEqual(hooks.pr_actions(cmd.replace("create", "merge")), set())
 
-    def test_no_task_no_reminder(self):
+    def test_gh_pr_merge_denied_once(self):
+        self.start()
+        out = self.bash("gh pr merge 7 --squash")["hookSpecificOutput"]
+        self.assertEqual(out["permissionDecision"], "deny")
+        self.assertIn("gh pr checks", out["permissionDecisionReason"])
+        self.assertNotIn("Gates", out["permissionDecisionReason"])
+        self.assertIsNone(self.bash("gh pr merge 7 --squash"))
+        self.assertIsNotNone(self.bash("gh pr merge 8", session="s2"))
+
+    def test_gh_pr_merge_names_the_open_gates(self):
+        self.start()
+        with mock.patch("makeitso.ship.open_gates", return_value=["visual", "qa"]):
+            out = self.bash("gh pr merge 7")["hookSpecificOutput"]
+        self.assertIn("not passed on this code: visual, qa.", out["permissionDecisionReason"])
+
+    def test_gh_pr_merge_without_a_task(self):
+        # Often run from the main clone, where no task is current.
+        self.assertIsNotNone(self.bash("gh pr merge 7"))
+        self.assertIsNone(self.bash("gh pr merge 7"))
+
+    def test_create_and_merge_in_one_command(self):
+        self.start()
+        reason = self.bash("gh pr create --fill && gh pr merge")["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertIn("makeitso ship", reason)
+        self.assertIn("gh pr checks", reason)
+
+    def test_no_task_no_create_reminder(self):
         self.assertIsNone(self.bash("gh pr create"))
 
 
@@ -493,6 +521,8 @@ class GateTest(unittest.TestCase):
         self.opt_in()
         payload = {"cwd": str(self.root), "tool_name": "Bash", "tool_input": {"command": "git status"}}
         self.assertEqual(self.gate("pre-tool-use", payload, self.root).stdout, "")
+        payload["tool_input"]["command"] = "gh pr merge 7"
+        self.assertIn("gh pr checks", self.gate("pre-tool-use", payload, self.root).stdout)
 
 
 class ShimTest(unittest.TestCase):

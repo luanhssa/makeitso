@@ -22,7 +22,8 @@ and the rules; hooks remind the agent at the right moments; skills are left for 
 - The `makeitso` script keeps the task state in a comment on the issue, so any machine can pick the task up,
   and validates every write.
 - Hooks remind instead of block: the current task and next step when a session starts, a note when a session
-  ends with edits after the last check, and a nudge to use `makeitso ship` instead of `gh pr create`.
+  ends with edits after the last check, and a nudge to use `makeitso ship` instead of `gh pr create`
+  and to look at the checks before `gh pr merge`.
 - Backlogs: GitHub Issues and Jira, set per project. With Jira the state stays on the machine, and the agent
   reads and moves issues through the Atlassian MCP.
 - Worktrees share the task: the local copy lives in `~/.claude/makeitso/` (or `MAKEITSO_HOME`), and each
@@ -170,7 +171,8 @@ it there are no reminders, and the `makeitso` command still works. They read onl
 - **Stop**: once, if the last `makeitso verify` failed, if the code changed after it, if steps are done (or, on low
   risk without steps, the code changed) and verify never ran, if implementation stopped with steps still open, or if the review was approved with a gate still open.
 - **PreToolUse**: the first `gh pr create` of a session is turned back with a pointer to `makeitso ship`;
-  running it again goes through.
+  running it again goes through. The first `gh pr merge` too, with or without a current task: it asks to look at the
+  checks and names the gates still open. The hook does not read the checks itself.
 
 ## Ship
 
