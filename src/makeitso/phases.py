@@ -161,6 +161,7 @@ def summary(state: dict, tree: Optional[str], lang: str = "en", gates: Sequence[
     failed += [(x("s_gate", name=g["name"]), g.get("failed", 0)) for g in state["gates"]]
     if any(n for _, n in failed):
         lines.append(x("s_failed", counts=", ".join(f"{name} {n}" for name, n in failed if n)))
+    lines += [x("s_unchecked", name=g["name"], note=g.get("note", "")) for g in state["gates"] if g.get("unchecked")]
     top = reached(state, tree, gates)
     if top != PHASES[-1]:
         nxt = PHASES[PHASES.index(top) + 1]

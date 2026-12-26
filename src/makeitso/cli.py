@@ -103,8 +103,8 @@ def _parser() -> argparse.ArgumentParser:
 
     s = ts.add_parser("gate", help="record a project gate result for the current code")
     s.add_argument("name")
-    s.add_argument("result", choices=["pass", "fail"])
-    s.add_argument("--note", help="what was checked; for a fail, the defect (required)")
+    s.add_argument("result", choices=["pass", "fail", "unchecked"])
+    s.add_argument("--note", help="what was checked; required for fail (the defect) and unchecked (what, and why not)")
     s.set_defaults(func=_task_gate)
 
     s = ts.add_parser("phase", help="move to a phase (forward without its conditions records a skip)")
@@ -372,11 +372,12 @@ def _task_gate(args) -> int:
     if gate is None:
         raise _UsageError(f"no gate {args.name} in the config" + (f" (gates: {', '.join(names)})" if names else ""))
     if args.result != "pass" and not (args.note or "").strip():
-        raise _UsageError(f"{args.result} needs --note: say what is wrong")
+        raise _UsageError(f"{args.result} needs --note: say " +
+                          ("what is wrong" if args.result == "fail" else "what could not be checked, and why"))
     tree = _tree(store)
     files = git.files_hash(store.root, tree, gate["paths"])
-    store.save(_follow(store, ship.record_gate(store.load(), args.name, tree, args.result == "pass", args.note, files),
-                       tree))
+    store.save(_follow(store, ship.record_gate(store.load(), args.name, tree, args.result == "pass", args.note, files,
+                                                unchecked=args.result == "unchecked"), tree))
     print(f"gate {args.name} {args.result} recorded for tree {tree[:7]}; it counts while the files in its paths stay "
           "the same")
     return OK
