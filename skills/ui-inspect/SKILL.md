@@ -45,6 +45,10 @@ failed look (Record), fix it and look again. A difference from the design that l
 Images: at most 1000 px on the longest side, cropped to what you are judging, and outside the repo unless its rules
 say where.
 
+Before a `pass`, call `makeitso:inspector` once with the screenshots: the request in the user's words, the images of the
+design and the paths. Never the plan, the diff or what you think of it. A `[defect]` is a failed look, unless the screen
+itself shows it is wrong; one you would have to explain away is the user's decision.
+
 ## 4. Record
 
 For each gate whose `role` is `ui-inspect` and whose paths the branch touches:

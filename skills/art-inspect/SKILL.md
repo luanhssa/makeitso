@@ -57,7 +57,16 @@ Then open the check images one by one:
 
 Keep images lean: at most 1000 px on the longest side, cropped to what you are judging.
 
-## 3. Record
+## 3. Someone who did not make it
+
+You know what you meant to draw, and you read the image with that in mind. Before a `pass`, call `makeitso:inspector`
+once, with all the sheets: the request in the user's words, the list of what moves, the path of the reference and the
+paths of the images. Never the plan, how it was made, what you already found or what you think of it.
+
+A `[defect]` of the inspector is a failed inspection. If you think it is wrong, look at that frame zoomed in: still
+unsure, or you would have to explain why it is fine, show it to the user and let them decide. A `[weak]` goes in the note.
+
+## 4. Record
 
 For each gate whose `role` is `art-inspect` and whose paths the branch touches:
 `makeitso task gate <name> pass|fail|unchecked --note "<what was checked, with which commands; what you saw>"`.
@@ -69,5 +78,5 @@ The gate counts while the files in its paths stay the same: a commit that change
 that does not (docs, tests) keeps it. Code outside the paths can also change what is seen: `makeitso next` names it
 in a warning. If it does, inspect again and suggest the path for the gate to the user.
 
-Only after a pass, show it to the user, in their language, with before and after images. Say what you checked and
-what still depends on their eye (taste, pose, reading in motion).
+Only after a pass, show it to the user, in their language, with before and after images. Say what you checked, the
+weakest points the inspector named, and what still depends on their eye (taste, pose, reading in motion).

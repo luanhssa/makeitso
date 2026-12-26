@@ -60,7 +60,7 @@ class FrontmatterTest(unittest.TestCase):
         self.assertEqual({p.parent.name for p in SKILLS},
                          {"makeitso", "refine", "check", "feedback", "plan", "review", "triage",
                           "qa", "art", "art-inspect", "ui-inspect", "gd", "mkt"})
-        self.assertEqual({p.stem for p in AGENTS}, {"explorer", "implementer", "reviewer"})
+        self.assertEqual({p.stem for p in AGENTS}, {"explorer", "implementer", "reviewer", "inspector"})
 
     def test_skills(self):
         for path in SKILLS:
@@ -81,7 +81,7 @@ class FrontmatterTest(unittest.TestCase):
                 self.assertTrue(tools <= TOOLS, tools - TOOLS)
 
     def test_read_only_agents_cannot_edit(self):
-        for name in ("explorer", "reviewer"):
+        for name in ("explorer", "reviewer", "inspector"):
             tools = frontmatter(ROOT / "agents" / f"{name}.md")["tools"]
             self.assertNotIn("Edit", tools)
             self.assertNotIn("Write", tools)
