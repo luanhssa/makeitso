@@ -126,7 +126,9 @@
           "sha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$", "description": "git tree of the working copy when it ran (makeitso.git.tree)" },
           "files": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "Hash of the files in the gate's paths (makeitso.git.files_hash): the result counts while it stays the same. Without it, only for sha." },
           "ok": { "type": "boolean" },
-          "note": { "type": "string" }
+          "note": { "type": "string" },
+          "failed": { "type": "integer", "minimum": 1, "description": "How many times this gate failed in the task, this result included." },
+          "past_fails": { "type": "array", "description": "Notes of the last failures before this result.", "items": { "type": "string" } }
         }
       }
     },

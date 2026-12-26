@@ -47,5 +47,6 @@ scope) and the repo path. Never pass the plan or your reasoning: its independenc
   next time. After 2 cycles, take what is left to the user.
 - Minors you choose not to fix: say so in the PR body and resolve them with `makeitso task finding resolve <id>`.
 - Verdict for the current code: `makeitso task review changes` when there is at least one blocker or major still
-  open, yours or the reviewer's, else `makeitso task review approved`. A commit after the approval changes the
+  open, yours or the reviewer's, else `makeitso task review approved`. Record `changes` before fixing, even
+  when you fix it yourself right away: an approval alone hides what the review caught. A commit after the approval changes the
   code: review the delta and record the verdict again.

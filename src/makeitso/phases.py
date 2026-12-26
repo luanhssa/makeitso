@@ -157,6 +157,10 @@ def summary(state: dict, tree: Optional[str], lang: str = "en", gates: Sequence[
     open_b = sum(b["status"] == "open" for b in state["bugs"])
     if open_f or open_b:
         lines.append(x("s_open_counts", findings=open_f, bugs=open_b))
+    failed = [(x("review").lower(), (state.get("review") or {}).get("cycles", 0))]
+    failed += [(x("s_gate", name=g["name"]), g.get("failed", 0)) for g in state["gates"]]
+    if any(n for _, n in failed):
+        lines.append(x("s_failed", counts=", ".join(f"{name} {n}" for name, n in failed if n)))
     top = reached(state, tree, gates)
     if top != PHASES[-1]:
         nxt = PHASES[PHASES.index(top) + 1]
