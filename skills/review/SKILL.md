@@ -12,7 +12,8 @@ Starts only with `makeitso verify` green for the current code (`makeitso next` s
 
 - `git diff --stat $(git merge-base origin/<base> HEAD)` first (with no remote, `git merge-base <base> HEAD`),
   then the diff file by file. Over ~400 lines, never read it all at once. Include new files from `git status --short`.
-- Check against the brief (`makeitso show`): every acceptance criterion has a test or a written way to check it;
+- Check against the brief (`makeitso show`): every acceptance criterion has a test or a written way to check it, and
+  evidence that holds (`evidence` in the state: what was seen, not "works");
   nothing outside the steps changed (files, renames, extra "improvements"); no debug output left behind.
 - Look for what was not foreseen and what was left out: error paths, empty and null values, callers of changed
   code.

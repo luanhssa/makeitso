@@ -146,6 +146,12 @@ def _parser() -> argparse.ArgumentParser:
     to.add_argument("--accepted", action="store_true", help="it stays as it is, on purpose")
     s.set_defaults(func=_open_settle)
 
+    s = ts.add_parser("evidence", help="record what was seen for an acceptance criterion")
+    s.add_argument("criterion", type=int, help="position in the brief, from 1")
+    s.add_argument("result", choices=task.EVIDENCE_RESULTS)
+    s.add_argument("--note", required=True, help="what was seen (screen, output, log, test), or why it could not be checked")
+    s.set_defaults(func=_task_evidence)
+
     s = ts.add_parser("attempt", help="count a try at something judged by eye or by trial")
     s.add_argument("item", help="what is being made; same words every time")
     s.add_argument("--method", required=True, help="how it was made; same words while the method is the same")
@@ -485,6 +491,14 @@ def _open_add(args) -> int:
 def _open_settle(args) -> int:
     to = f"step {args.step}" if args.step is not None else "asked" if args.asked else "accepted"
     return _change(args, lambda st: task.settle_open(st, args.id, to), f"open item {args.id}: {to}")
+
+
+def _task_evidence(args) -> int:
+    store = args.store_factory(Path.cwd())
+    tree = _tree(store)
+    state = store.save(_follow(store, task.add_evidence(store.load(), args.criterion, args.result, args.note, tree), tree))
+    print(f"criterion {args.criterion} {args.result}: {state['brief']['criteria'][args.criterion - 1]}")
+    return OK
 
 
 def _task_attempt(args) -> int:

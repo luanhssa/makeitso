@@ -189,6 +189,9 @@ def section(state: dict, head_tree: str, gates: List[dict], code_repo: str, url:
     unsettled = task.unsettled(state)
     if unsettled:
         lines.append(f"- {x('p_open')}: " + "; ".join(f"{i['id']}. {i['text']}" for i in unsettled))
+    unproved = task.unproved(state)
+    if unproved:
+        lines.append(f"- {x('p_criteria')}: " + "; ".join(f"{n}. {state['brief']['criteria'][n - 1]}" for n in unproved))
     for g in gates:
         lines.append("- " + x("p_gate", name=g["name"], why=x("why_" + g["why"]), files=_files_text(lang, g["files"])))
     if state["skips"]:
@@ -201,6 +204,8 @@ def section(state: dict, head_tree: str, gates: List[dict], code_repo: str, url:
     shown = [closing_line(ref, code_repo, url, lang) if top else part_line(ref, code_repo, url, lang)]
     # What nobody checked is for the person who merges, so it shows on the page.
     shown += [x("p_unchecked", name=g["name"], note=_one_line(g["note"])) for g in gates if g["why"] == "not checked"]
+    shown += [x("p_not_seen", criterion=_one_line(state["brief"]["criteria"][e["criterion"] - 1]), note=_one_line(e["note"]))
+              for e in state.get("evidence", []) if e["result"] == "unchecked"]
     if place:
         prs = " → ".join(("**{}**" if i + 1 == place["pos"] else "{}").format(f"#{n}" if n else "…")
                          for i, n in enumerate(place["prs"]))

@@ -137,7 +137,7 @@ Low risk skips the brief and plan conditions. Any edit to the code makes verify 
 | implement | a plan with at least one step (not needed for low risk) |
 | verify | every step done |
 | review | `makeitso verify` green on the current code |
-| ship | review approved on the current code, no open findings, every gate the branch touches passed on the files in its paths |
+| ship | review approved on the current code, no open findings, every gate the branch touches passed on the files in its paths, evidence for each criterion of the brief (not needed for low risk) |
 
 "Current code" is the git tree of the working copy, so committing what was verified keeps it valid and any
 edit makes it stale. A gate looks only at the files in its `paths`: it stays valid while they are the same, so a
@@ -155,6 +155,8 @@ makeitso task step edit|remove <id>   # the plan changed on the way
 makeitso task open add "<text>" --kind assumption|question|weakness
                            # what is known and fragile; next warns until each one is settled
 makeitso task open settle <id> --step <id>|--asked|--accepted
+makeitso task evidence <n> passed|failed|unchecked --note "..."
+                           # what was seen for criterion n of the brief; ship says which ones have none
 makeitso task attempt "<item>" --method "<how>" --result refused|same|better|accepted
                            # warns after 2 refusals, or 3 tries in a row without improving, with one method
 makeitso task stack <bottom> <next>... # split the task into stacked PRs (--clear: one PR again)

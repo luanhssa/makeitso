@@ -16,7 +16,8 @@ CYCLES_WARN = 2   # review rounds that asked for changes
 REFUSED_WARN = 2  # results the user refused, with the same method
 SAME_WARN = 3     # tries in a row that did not improve the result, with the same method
 
-# A missing condition: (code, ids). Codes: brief, plan, steps, verify, review, findings, gates (ids: their names).
+# A missing condition: (code, ids). Codes: brief, plan, steps, verify, review, findings, gates (ids: their names),
+# criteria (ids: their position in the brief).
 Missing = Tuple[str, List[Union[int, str]]]
 
 
@@ -45,6 +46,9 @@ def missing(state: dict, phase: str, tree: Optional[str], gates: Sequence[str] =
             out.append(("findings", open_findings))
         if gates:
             out.append(("gates", list(gates)))
+        unproved = task.unproved(state)
+        if unproved:
+            out.append(("criteria", unproved))
     return out
 
 
@@ -55,7 +59,7 @@ def _gaps(state: dict, phase: str, tree: Optional[str], gates: Sequence[str] = (
     """Like `missing`, but a recorded skip over `phase` waives its planning conditions.
 
     A task adopted mid-way (a branch started outside the flow) jumps over brief and plan on purpose;
-    conditions about the code (steps, verify, review, findings, gates) still count.
+    conditions about the code (steps, verify, review, findings, gates, criteria) still count.
     """
     pos = PHASES.index(phase)
     skipped = any(PHASES.index(s["from"]) < pos <= PHASES.index(s["to"]) for s in state["skips"])
@@ -93,6 +97,10 @@ def warnings(state: dict, tree: Optional[str]) -> List[str]:
     if r and r.get("cycles", 0) >= CYCLES_WARN and r["verdict"] == "changes":
         out.append(f"review asked for changes {r['cycles']} times: talk to the user before another round")
     out += attempt_warnings(state)
+    old = [str(e["criterion"]) for e in state.get("evidence", []) if e["result"] == "passed" and e["sha"] != tree]
+    if tree and old:
+        out.append(f"the code changed after criteria {','.join(old)} were checked: check again the ones the change can "
+                   "affect")
     if tree is None:
         out.append("not a git repository: verify and review can't be matched to the code")
     return out
@@ -139,6 +147,7 @@ def describe(m: Missing) -> str:
         "review": "review approved on the current code",
         "findings": "findings open: " + ",".join(map(str, ids)),
         "gates": "gates not passed on the current code: " + ",".join(map(str, ids)),
+        "criteria": "criteria nobody saw working (makeitso task evidence): " + ",".join(map(str, ids)),
     }[code]
 
 
@@ -154,6 +163,7 @@ def describe_text(m: Missing, lang: str = "en") -> str:
         "review": i18n.t(lang, "m_review"),
         "findings": i18n.t(lang, "m_finding" if one else "m_findings", ids=nums),
         "gates": i18n.t(lang, "m_gate" if one else "m_gates", ids=nums),
+        "criteria": i18n.t(lang, "m_criterion" if one else "m_criteria", ids=nums),
     }[code]
 
 

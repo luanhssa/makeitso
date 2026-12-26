@@ -49,6 +49,21 @@
         }
       }
     },
+    "evidence": {
+      "type": "array",
+      "description": "What was seen for each acceptance criterion of the brief, by using what was delivered.",
+      "items": {
+        "type": "object",
+        "required": ["criterion", "result", "note", "sha"],
+        "additionalProperties": false,
+        "properties": {
+          "criterion": { "type": "integer", "minimum": 1, "description": "Position in brief.criteria, from 1." },
+          "result": { "enum": ["passed", "failed", "unchecked"] },
+          "note": { "type": "string", "minLength": 1, "description": "What was seen, or what could not be checked and why." },
+          "sha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$", "description": "git tree of the working copy when it was checked." }
+        }
+      }
+    },
     "attempts": {
       "type": "array",
       "description": "Tries at something judged by eye or by trial (a piece of art, a tuning), one entry per item and method.",

@@ -18,7 +18,8 @@ Input: `$ARGUMENTS`. Empty: the current task (`makeitso show`).
 2. **Acceptance criteria**: for each criterion in the brief (or the issue), run the product and check it. Also
    the items of the definition of done that a person checks by using it. Gather evidence (log, screenshot, command
    output) whenever you can. Mark each criterion **passed**, **failed** or **could not check** (with the reason).
-   Never mark as passed what you did not see.
+   Never mark as passed what you did not see. Record each one:
+   `makeitso task evidence <n> passed|failed|unchecked --note "<what you saw, or why you could not>"`.
 3. **Short exploratory pass** (about 10 minutes): limits and empty values, repeated and fast input, interrupting
    and resuming, resizing, every input method the project supports, the paths around the change.
 4. **What only a person judges** (feel, clarity, fun, taste) becomes a question for the user. Do not invent the
@@ -49,5 +50,5 @@ To the user, in their language: the criteria table with evidence, the bugs recor
 answer, and one verdict line: **approved** (every criterion passed), **approved with reservations** (only
 open bugs that do not block: list them), **not fully checked** (name each item you could not check, why, and how the
 user can check it) or **rejected** (an open blocker), worded in that language. Something you could not check is never
-a reservation of an approval. With no `qa` gate to keep it, it also goes into the PR body. A rejected
+a reservation of an approval. `ship` shows it on the PR. A rejected
 delivery goes back to implement with the bug ids.
