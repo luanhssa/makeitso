@@ -51,15 +51,24 @@ class FakePRs:
     def __init__(self):
         self.repo = REPO
         self.prs = {}
+        self.login = "luan"  # None: GitHub drops the assignee
+        self.no_drafts = False
 
     def find(self, branch, origin=None):
         return next((dict(p) for p in self.prs.values() if p["branch"] == branch), None)
 
-    def create(self, title, branch, base, body, origin=None):
+    def create(self, title, branch, base, body, origin=None, draft=False):
+        if draft and self.no_drafts:
+            raise BacklogError("gh api pulls: Draft pull requests are not supported in this repository. (HTTP 422)", 422)
         n = 100 + len(self.prs)
         self.prs[n] = {"number": n, "url": f"https://github.com/{REPO}/pull/{n}", "title": title,
-                       "branch": branch, "base": base, "body": body}
+                       "branch": branch, "base": base, "body": body, "draft": draft, "assignees": []}
         return dict(self.prs[n])
+
+    def assign_author(self, number):
+        if self.login:
+            self.prs[number]["assignees"].append(self.login)
+        return self.login
 
     def update(self, number, body, title=None):
         self.prs[number]["body"] = body
@@ -263,6 +272,46 @@ class ShipCommandTest(unittest.TestCase):
         self.repo._dirty.append("game/player.gd")
         self.assertIn("warning", json.loads(self.cli("ship")[1]))
 
+    def test_new_pr_is_a_draft_assigned_to_the_author(self):
+        report = json.loads(self.cli("ship")[1])
+        self.assertEqual((report["draft"], report["assignee"]), (True, "luan"))
+        self.assertEqual((self.prs.prs[100]["draft"], self.prs.prs[100]["assignees"]), (True, ["luan"]))
+
+    def test_open_pr_keeps_draft_and_assignees(self):
+        self.cli("ship")
+        self.prs.prs[100].update(draft=False, assignees=["bia"])
+        report = json.loads(self.cli("ship")[1])
+        self.assertEqual((report["created"], report["draft"]), (False, False))
+        self.assertNotIn("assignee", report)
+        self.assertEqual(self.prs.prs[100]["assignees"], ["bia"])
+
+    def test_config_turns_draft_and_assignee_off(self):
+        self.cfg["ship"] = {"draft": False, "assign_author": False}
+        report = json.loads(self.cli("ship")[1])
+        self.assertFalse(report["draft"])
+        self.assertNotIn("assignee", report)
+        self.assertEqual(self.prs.prs[100]["assignees"], [])
+
+    def test_repo_without_drafts_opens_ready_and_warns(self):
+        self.prs.no_drafts = True
+        code, out, _ = self.cli("ship")
+        report = json.loads(out)
+        self.assertEqual((code, report["draft"]), (0, False))
+        self.assertIn("does not allow draft PRs", report["warning"])
+
+    def test_failed_assignment_warns_and_keeps_the_pr(self):
+        self.prs.login = None
+        report = json.loads(self.cli("ship")[1])
+        self.assertEqual(report["pr"], 100)
+        self.assertIn("could not assign the PR", report["warning"])
+        with mock.patch.object(self.prs, "assign_author", side_effect=BacklogError("gh api user: HTTP 403", 403)):
+            self.cli("ship")  # open PR: no new assignment
+        self.prs.prs.clear()
+        with mock.patch.object(self.prs, "assign_author", side_effect=BacklogError("gh api user: HTTP 403", 403)):
+            report = json.loads(self.cli("ship")[1])
+        self.assertIn("could not assign the PR: gh api user: HTTP 403", report["warning"])
+        self.assertEqual(self.store.load()["pr"]["number"], 100)
+
     def test_refuses_base_branch(self):
         self.repo._branch = "main"
         code, _, err = self.cli("ship")
@@ -385,6 +434,26 @@ class PRsApiTest(unittest.TestCase):
             return {"full_name": name}
 
         return forge.GitHubPRs("acme/game", api=api)
+
+    def test_draft_and_assign_author(self):
+        calls = []
+
+        def api(method, path, body):
+            calls.append((method, path, body))
+            if path == "user":
+                return {"login": "luan"}
+            if path.endswith("/assignees"):
+                return {"assignees": [{"login": a} for a in body["assignees"] if a != "nobody"]}
+            return {"number": 5, "html_url": "u", "draft": body.get("draft", False)}
+
+        prs = forge.GitHubPRs("acme/game", api=api)
+        self.assertTrue(prs.create("t", "feat/x", "main", "b", draft=True)["draft"])
+        self.assertTrue(calls[-1][2]["draft"])
+        self.assertEqual(prs.assign_author(5), "luan")
+        self.assertEqual(calls[-1], ("POST", "repos/acme/game/issues/5/assignees", {"assignees": ["luan"]}))
+        api_user = {"login": "nobody"}
+        prs = forge.GitHubPRs("acme/game", api=lambda m, p, b: api_user if p == "user" else api(m, p, b))
+        self.assertIsNone(prs.assign_author(5))
 
     def test_branch_is_url_encoded(self):
         self.prs().find("fix/a+b#1%&ção")

@@ -60,14 +60,26 @@ class GitHubPRs:
         pulls = self._api("GET", f"repos/{self.repo}/pulls?state=open&head={head}", None) or []
         return _pr(pulls[0]) if pulls else None
 
-    def create(self, title: str, branch: str, base: str, body: str, origin: Optional[str] = None) -> dict:
+    def create(self, title: str, branch: str, base: str, body: str, origin: Optional[str] = None,
+               draft: bool = False) -> dict:
         data = {"title": title, "head": branch, "base": base, "body": body}
+        if draft:
+            data["draft"] = True
         head = self._head_repo(origin)
         if head.lower() != self.repo.lower():
             owner, name = head.split("/", 1)
             data["head"] = f"{owner}:{branch}"
             data["head_repo"] = name  # GitHub needs it when both repos have the same owner
         return _pr(self._api("POST", f"repos/{self.repo}/pulls", data))
+
+    def assign_author(self, number: int) -> Optional[str]:
+        """Assign the PR to the authenticated user. Returns the login, or None when GitHub did not keep it."""
+        login = (self._api("GET", "user", None) or {}).get("login")
+        if not login:
+            return None
+        raw = self._api("POST", f"repos/{self.repo}/issues/{number}/assignees", {"assignees": [login]}) or {}
+        kept = [a.get("login") for a in raw.get("assignees") or []]
+        return login if login in kept else None  # no push access: GitHub drops the assignee silently
 
     def update(self, number: int, body: str, title: Optional[str] = None) -> dict:
         data = {"body": body}
@@ -119,7 +131,8 @@ class GitHubPRs:
 
 def _pr(raw: dict) -> dict:
     return {"number": raw["number"], "url": raw["html_url"], "body": raw.get("body") or "",
-            "title": raw.get("title", ""), "base": (raw.get("base") or {}).get("ref")}
+            "title": raw.get("title", ""), "base": (raw.get("base") or {}).get("ref"),
+            "draft": bool(raw.get("draft"))}
 
 
 def _cut(data: dict, *keys: str) -> bool:
