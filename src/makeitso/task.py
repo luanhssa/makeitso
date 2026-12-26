@@ -16,6 +16,7 @@ SCHEMA_FILE = Path(__file__).resolve().parents[2] / "schema" / "task.schema.json
 PHASES = ["intake", "brief", "plan", "implement", "verify", "review", "ship"]
 MARKER = "<!-- makeitso:state v1 -->"
 ORIGINS = ["self", "reviewer", "gate", "user"]  # who found a finding or a bug
+KINDS = ["assumption", "question", "weakness"]
 DATA_RE = re.compile(r"<!-- makeitso:data\n(.*?)\n-->", re.S)
 
 class TaskError(Exception):
@@ -76,6 +77,27 @@ def set_brief(state: dict, goal: str, criteria: List[str], out: List[str]) -> di
     def fn(s):
         s["brief"] = {"goal": goal, "criteria": criteria, "out_of_scope": out}
     return change(state, fn)
+
+
+def add_open(state: dict, text: str, kind: str) -> dict:
+    """An assumption, question or known weakness that has to survive until ship."""
+    def fn(s):
+        items = s.setdefault("open", [])
+        items.append({"id": next_id(items), "text": text, "kind": kind})
+    return change(state, fn)
+
+
+def settle_open(state: dict, item_id: int, to: str) -> dict:
+    """Say where an open item goes: "step <id>", "asked" (put to the user) or "accepted"."""
+    def fn(s):
+        if to.startswith("step "):
+            find(s["steps"], int(to[len("step "):]), "step")
+        find(s.get("open", []), item_id, "open item")["to"] = to
+    return change(state, fn)
+
+
+def unsettled(state: dict) -> List[dict]:
+    return [i for i in state.get("open", []) if "to" not in i]
 
 
 def set_risk(state: dict, risk: str) -> dict:
@@ -145,7 +167,12 @@ def edit_step(state: dict, step_id: int, title: Optional[str] = None, files: Opt
 
 
 def remove_step(state: dict, step_id: int) -> dict:
-    return change(state, lambda s: s["steps"].remove(find(s["steps"], step_id, "step")))
+    def fn(s):
+        s["steps"].remove(find(s["steps"], step_id, "step"))
+        for item in s.get("open", []):
+            if item.get("to") == f"step {step_id}":
+                del item["to"]  # nothing deals with it any more
+    return change(state, fn)
 
 
 def mark_step(state: dict, step_id: int, done: bool) -> dict:

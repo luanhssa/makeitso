@@ -88,6 +88,16 @@ class PhaseCommandsTest(GitRepoCase):
         state = json.loads(self.cli("show", "--format", "json")[1])
         self.assertEqual((state["verify"]["branch"], state["review"]["branch"]), ("feat/tela", "feat/tela"))
 
+    def test_open_item_warns_until_settled(self):
+        self.cli("task", "open", "add", "mira erra de perto", "--kind", "weakness")
+        self.assertIn("1. weakness: mira erra de perto", self.next()["warnings"][0])
+        self.assertEqual(json.loads(self.cli("show")[1])["open"],
+                         [{"id": 1, "text": "mira erra de perto", "kind": "weakness"}])
+        self.assertEqual(self.cli("task", "open", "settle", "1", "--step", "1")[0], 1)  # no such step
+        self.cli("task", "step", "add", "corrigir a mira")
+        self.assertIn("open item 1: step 1", self.cli("task", "open", "settle", "1", "--step", "1")[1])
+        self.assertEqual(self.next()["warnings"], [])
+
     def test_verify_pass_moves_evidence(self):
         self.assertEqual(self.next()["reached"], "verify")
         code, out, _ = self.cli("verify")

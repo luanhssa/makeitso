@@ -296,6 +296,13 @@ class ShipCommandTest(unittest.TestCase):
                          {"number": 100, "base": "main", "sha": HEAD})
         self.assertIn("- Fases puladas: plano → entrega", pr["body"])
 
+    def test_unsettled_open_item_is_missing(self):
+        self.cli("task", "open", "add", "lento no iPhone antigo", "--kind", "weakness")
+        self.assertIn("open items with no destination: 1. lento no iPhone antigo", json.loads(self.cli("ship")[1])["missing"])
+        self.assertIn("- Conhecido e sem destino: 1. lento no iPhone antigo", self.prs.prs[100]["body"])
+        self.cli("task", "open", "settle", "1", "--accepted")
+        self.assertNotIn("open items", " ".join(json.loads(self.cli("ship")[1])["missing"]))
+
     def test_failed_pr_keeps_the_state(self):
         with mock.patch.object(self.prs, "create", side_effect=BacklogError("offline")):
             self.assertEqual(self.cli("ship")[0], 4)

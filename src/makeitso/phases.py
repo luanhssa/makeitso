@@ -94,6 +94,15 @@ def warnings(state: dict, tree: Optional[str]) -> List[str]:
     return out
 
 
+def open_warnings(state: dict) -> List[str]:
+    items = task.unsettled(state)
+    if not items:
+        return []
+    listed = "; ".join(f"{i['id']}. {i['kind']}: {i['text']}" for i in items)
+    return [f"open items with no destination ({listed}): settle each before ship with "
+            "makeitso task open settle <id> --step <step>, --asked or --accepted"]
+
+
 def describe(m: Missing) -> str:
     code, ids = m
     return {
@@ -136,7 +145,7 @@ def next_info(state: dict, tree: Optional[str], gates: Sequence[str] = ()) -> di
         nxt = PHASES[PHASES.index(top) + 1]
         info["next"] = nxt
         info["missing"] = [describe(m) for m in _gaps(state, nxt, tree, gates)]
-    info["warnings"] = warnings(state, tree)
+    info["warnings"] = warnings(state, tree) + open_warnings(state)
     return info
 
 
