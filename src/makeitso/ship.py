@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Callable, List, Optional
 
 from makeitso import git, i18n, phases, task
+from makeitso.backlog import BacklogError
 from makeitso.globs import path_matcher
 
 START = "<!-- makeitso:pr -->"
@@ -144,8 +145,14 @@ def compose(content: str, sect: str) -> str:
 # --- ship --------------------------------------------------------------------
 
 def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
-    """Push, open or update the PR, move the task to ship. Returns a report for the agent."""
+    """Push, open or update the PR, move the task to ship. Returns a report for the agent.
+
+    A new PR is a draft and assigned to its author unless the config says otherwise; an open PR keeps both.
+    """
     cfg = store.config
+    opts = cfg.get("ship", {})
+    warnings = []
+    assignee = None
     lang = i18n.language(cfg)
     base = cfg.get("base_branch") or repo.default_branch()
     state = store.load()
@@ -168,8 +175,24 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
     if pr is None:
         content = body if body is not None else default_body(state, lang)
         sect = section(new_state, head_tree, gates, prs.repo, url, lang)
-        pr = prs.create(title or state["task"]["title"], branch, base, compose(content, sect), repo.origin())
+        args = (title or state["task"]["title"], branch, base, compose(content, sect), repo.origin())
+        draft = opts.get("draft", True)
+        try:
+            pr = prs.create(*args, draft=draft)
+        except BacklogError as exc:
+            if not (draft and exc.status == 422 and "draft" in str(exc).lower()):
+                raise
+            pr = prs.create(*args)  # draft PRs are not available on this repository's plan
+            warnings.append("this repository does not allow draft PRs; opened ready for review")
         created = True
+        if opts.get("assign_author", True):
+            try:
+                assignee = prs.assign_author(pr["number"])
+            except BacklogError as exc:
+                warnings.append(f"could not assign the PR: {exc}")
+            else:
+                if assignee is None:
+                    warnings.append("could not assign the PR: GitHub did not keep the assignee")
     else:
         content = body if body is not None else pr["body"]
         sect = section(new_state, head_tree, gates, prs.repo, url, lang)
@@ -185,10 +208,15 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
     if not phases.verify_current(state, head_tree):
         missing.insert(0, "verify green on the pushed code")
     missing += [f"gate {g['name']} ({g['why']})" for g in gates]
-    report = {"pr": pr["number"], "url": pr["url"], "created": created, "missing": missing}
+    report = {"pr": pr["number"], "url": pr["url"], "created": created, "draft": pr.get("draft", False)}
+    if assignee:
+        report["assignee"] = assignee
+    report["missing"] = missing
     hint = store.backlog.hint("ship", ref)
     if hint:
         report["next"] = hint
     if dirty:
-        report["warning"] = "uncommitted changes are not in the PR"
+        warnings.append("uncommitted changes are not in the PR")
+    if warnings:
+        report["warning"] = "; ".join(warnings)
     return report

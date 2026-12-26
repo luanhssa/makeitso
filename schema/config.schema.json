@@ -40,6 +40,15 @@
         "timeout_s": { "type": "integer", "minimum": 1 }
       }
     },
+    "ship": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How makeitso ship opens a new pull request. An open one keeps its draft state and assignees.",
+      "properties": {
+        "draft": { "type": "boolean", "description": "Open the PR as a draft. Default: true." },
+        "assign_author": { "type": "boolean", "description": "Assign the PR to the user gh is logged in as. Default: true." }
+      }
+    },
     "ignore_dirty": {
       "type": "array",
       "description": "Globs of tracked files that tools rewrite (build metadata): uncommitted changes to them do not make verify, review or gates stale, and ship does not warn about them.",

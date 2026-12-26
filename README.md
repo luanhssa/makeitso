@@ -183,6 +183,11 @@ content (`--body-file`); makeitso appends its own section in the project languag
 open findings and bugs, gates whose paths the branch touches and that did not pass, skipped phases, and
 `Closes #N`. Nothing blocks: what is missing goes into the PR and into the command output.
 
+A new pull request opens as a draft and assigned to the user `gh` is logged in as. Turn either off in the config
+with `"ship": { "draft": false, "assign_author": false }`. An open pull request keeps its draft state and
+assignees; taking it out of draft is up to whoever opened it. On a repository that does not allow drafts, it opens
+ready for review, and the report says so.
+
 `pr feedback` lists what still asks for attention: failed checks, unresolved review threads, reviews and
 comments, without bots. On a very long PR, a `warning` names the lists that did not fit.
 
