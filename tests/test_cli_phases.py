@@ -114,6 +114,12 @@ class PhaseCommandsTest(GitRepoCase):
         self.write("a.txt", "outro\n")
         self.assertIn("the code changed after criteria 1 were checked", self.next()["warnings"][0])
 
+    def test_second_look(self):
+        out = self.cli("task", "risk", "medium", "--second-look", "de onde sai o tiro")[1]
+        self.assertEqual(out, "risk medium, with an independent review\n")
+        self.assertIn("reviewed without makeitso:reviewer", self.cli("task", "review", "approved")[2])
+        self.assertEqual(self.cli("task", "review", "approved", "--independent")[2], "")
+
     def test_attempt_warns_at_the_limit(self):
         args = ("task", "attempt", "espada", "--method", "retoque", "--result", "refused")
         code, out, err = self.cli(*args)

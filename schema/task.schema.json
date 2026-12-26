@@ -14,6 +14,7 @@
         "ref": { "type": "string", "minLength": 1, "description": "owner/repo#123 or APP-123." },
         "title": { "type": "string" },
         "risk": { "enum": ["low", "medium", "high"] },
+        "second_look": { "type": "string", "minLength": 1, "description": "Why a medium task needs an independent review: the central rule it changes, or how a mistake would go unnoticed." },
         "branch": { "type": "string", "minLength": 1 },
         "stack": {
           "type": "array",
@@ -120,6 +121,7 @@
         "verdict": { "enum": ["approved", "changes"] },
         "at": { "type": "string", "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$" },
         "cycles": { "type": "integer", "minimum": 0 },
+        "independent": { "type": "boolean", "description": "makeitso:reviewer took part in this review or in an earlier one of the task." },
         "branch": { "type": "string", "minLength": 1, "description": "Branch checked out when it ran." }
       }
     },

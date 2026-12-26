@@ -114,6 +114,7 @@ def _parser() -> argparse.ArgumentParser:
 
     s = ts.add_parser("review", help="record the review verdict for the current code")
     s.add_argument("verdict", choices=["approved", "changes"])
+    s.add_argument("--independent", action="store_true", help="makeitso:reviewer took part")
     s.set_defaults(func=_task_review)
 
     s = ts.add_parser("start", help="start or resume the task of an issue")
@@ -124,7 +125,9 @@ def _parser() -> argparse.ArgumentParser:
 
     s = ts.add_parser("risk", help="set the task risk")
     s.add_argument("risk", choices=["low", "medium", "high"])
-    s.set_defaults(func=lambda a: _change(a, lambda st: task.set_risk(st, a.risk), f"risk {a.risk}"))
+    s.add_argument("--second-look", metavar="WHY", help="medium task that needs an independent review, and why")
+    s.set_defaults(func=lambda a: _change(a, lambda st: task.set_risk(st, a.risk, a.second_look), f"risk {a.risk}" + (
+        ", with an independent review" if a.second_look else "")))
 
     s = ts.add_parser("brief", help="set the brief")
     s.add_argument("--goal", required=True)
@@ -374,8 +377,8 @@ def _task_phase(args) -> int:
 def _task_review(args) -> int:
     store = args.store_factory(Path.cwd())
     tree = _tree(store)
-    state = store.save(_follow(store, phases.record_review(store.load(), tree, args.verdict, _branch(store)),
-                                     tree))
+    state = store.save(_follow(store, phases.record_review(store.load(), tree, args.verdict, _branch(store),
+                                                           args.independent), tree))
     print(f"review {args.verdict} recorded for tree {tree[:7]}")
     for w in phases.warnings(state, tree):
         print(f"warning: {w}", file=sys.stderr)

@@ -155,6 +155,20 @@ class CountersTest(unittest.TestCase):
         self.assertIn("not a git repository", phases.warnings(state(), None)[0])
 
 
+class SecondLookTest(unittest.TestCase):
+    def test_warns_until_the_reviewer_took_part(self):
+        medium = state()
+        look = task.set_risk(medium, "medium", "de onde sai o tiro")
+        for s, warns in ((medium, False), (look, True), (state("high"), True), (state("low"), False)):
+            with self.subTest(s["task"]):
+                self.assertEqual(phases.no_reviewer(s), [])  # no review yet: nothing to say
+                self.assertEqual(bool(phases.no_reviewer(phases.record_review(s, TREE, "approved"))), warns)
+        self.assertIn("(de onde sai o tiro)", phases.warnings(phases.record_review(look, TREE, "approved"), TREE)[0])
+        s = phases.record_review(look, OTHER, "changes", independent=True)
+        self.assertEqual(phases.no_reviewer(phases.record_review(s, TREE, "approved")), [])  # the fixes need no new one
+        self.assertNotIn("second_look", task.set_risk(look, "low")["task"])
+
+
 class AttemptsTest(unittest.TestCase):
     def tries(self, *results, s=None, method="retoque"):
         s = s or state()
