@@ -39,8 +39,8 @@ replace this.
   over a field, content under the system bars.
 - **Use**: touch, scroll, go back and come in again; nothing jumps, flickers or gets stuck.
 
-A defect goes to `makeitso task finding add` with the screen, what the design asks and what shows; fix it and look
-again. A difference from the design that looks intended is the user's decision: ask, do not "fix" it.
+A defect goes to `makeitso task finding add` with the screen, what the design asks and what shows; record the
+failed look (Record), fix it and look again. A difference from the design that looks intended is the user's decision: ask, do not "fix" it.
 
 Images: at most 1000 px on the longest side, cropped to what you are judging, and outside the repo unless its rules
 say where.
@@ -49,6 +49,8 @@ say where.
 
 For each gate whose `role` is `ui-inspect` and whose paths the branch touches:
 `makeitso task gate <name> pass|fail --note "<device; screens and states seen; design compared>"`.
+Record `fail` before you fix anything, with the defects of that look in the note, then `pass` when a new look finds
+none. The state keeps both.
 The gate counts while the files in its paths stay the same: a commit that changes one needs a new look, only at what
 that commit can change. Code outside the paths can also change a screen: `makeitso next` names it in a warning. If it
 does, look again and suggest the path for the gate to the user.

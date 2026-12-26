@@ -17,6 +17,7 @@ from makeitso.globs import path_matcher
 START = "<!-- makeitso:pr -->"
 END = "<!-- /makeitso:pr -->"
 SECTION_RE = re.compile(re.escape(START) + r".*?" + re.escape(END), re.S)
+PAST_FAILS = 3  # reasons kept per gate: the whole state goes into the agent's context
 COMMENT_END_RE = re.compile(r"--!?>")  # would close the hidden comment early
 
 
@@ -99,14 +100,24 @@ def kept_gates(cfg: dict, state: dict, changed: List[str], tree: str, files_hash
 
 
 def record_gate(state: dict, name: str, tree: str, ok: bool, note: Optional[str], files: Optional[str] = None) -> dict:
-    """files: hash of the files in the gate's paths (git.files_hash); the record counts while they stay the same."""
+    """files: hash of the files in the gate's paths (git.files_hash); the record counts while they stay the same.
+
+    A failure stays in the record after a later pass: how many there were, and the reasons of the last ones.
+    """
     def fn(s):
+        last = next((g for g in s["gates"] if g["name"] == name), {})
         s["gates"] = [g for g in s["gates"] if g["name"] != name]
         rec = {"name": name, "sha": tree, "ok": ok}
         if files:
             rec["files"] = files
         if note:
             rec["note"] = note
+        failed = last.get("failed", 0) + (not ok)
+        if failed:
+            rec["failed"] = failed
+        past = last.get("past_fails", []) + ([last["note"]] if last and not last["ok"] and last.get("note") else [])
+        if past:
+            rec["past_fails"] = past[-PAST_FAILS:]
         s["gates"].append(rec)
     return task.change(state, fn)
 

@@ -156,6 +156,15 @@ class GatesTest(unittest.TestCase):
         failed = ship.record_gate(s, "art-inspect", "b" * 40, False, None, files="f" * 40)
         self.assertEqual(self.pending(CFG, failed, changed, same)[0]["why"], "failed")
 
+    def test_failures_stay_after_a_pass(self):
+        s = self.state()
+        for ok, note in ((False, "mão torta"), (True, "ok"), (False, "cor"), (False, "borda"), (False, "pose"), (True, "ok")):
+            s = ship.record_gate(s, "art-inspect", HEAD, ok, note)
+        self.assertEqual(s["gates"], [{"name": "art-inspect", "sha": HEAD, "ok": True, "note": "ok", "failed": 4,
+                                       "past_fails": ["cor", "borda", "pose"]}])
+        clean = ship.record_gate(self.state(), "art-inspect", HEAD, True, None)
+        self.assertNotIn("failed", clean["gates"][0])
+
     def test_kept_gate_names_what_changed_outside(self):
         def kept(state, tree=HEAD, between=lambda _old, _new: ["a.gd", "b.gd", "c.gd", "d.gd"], files="f" * 40):
             return ship.kept_gates(CFG, state, ["game/assets/hp.png"], tree, lambda _t, _p: files, between)

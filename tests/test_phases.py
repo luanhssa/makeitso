@@ -1,6 +1,6 @@
 import unittest
 
-from makeitso import phases, task
+from makeitso import phases, ship, task
 
 TREE = "a" * 40
 OTHER = "b" * 40
@@ -168,6 +168,14 @@ class StatusTest(unittest.TestCase):
             "achados abertos: 0 · bugs abertos: 1",
             "próxima fase: verificação, falta o passo 2",
         ])
+
+    def test_summary_counts_what_asked_for_fixes(self):
+        s = state()
+        self.assertNotIn("asked for fixes", "\n".join(phases.summary(s, TREE)))
+        s = phases.record_review(phases.record_review(s, OTHER, "changes"), TREE, "approved")
+        s = ship.record_gate(ship.record_gate(s, "visual", OTHER, False, "mão torta"), "visual", TREE, True, "ok")
+        self.assertIn("times it asked for fixes: review 1, gate visual 1", phases.summary(s, TREE))
+        self.assertIn("vezes que pediu correção: revisão 1, portão visual 1", phases.summary(s, TREE, "pt-BR"))
 
     def test_english_summary(self):
         s = task.mark_step(planned(), 1, True)

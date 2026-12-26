@@ -23,8 +23,9 @@ their reference drawing, with only the declared moving area allowed to differ; s
 aspect ratio, flagging controls off screen, clipped text and overlapping text. A new screen or state goes into
 that check.
 
-A problem found is a defect: fix it at the source (the generator, the scene) and run again. Never loosen a check
-to pass. If the rule itself is wrong (a false alarm), fix the rule with a test that shows the case.
+A problem found is a defect: record the failed inspection first (Record), then fix it at the source (the
+generator, the scene) and run again. Never loosen a check to pass. If the rule itself is wrong (a false alarm), fix
+the rule with a test that shows the case.
 
 ## 2. Look closely (required, the script does not replace it)
 
@@ -43,6 +44,8 @@ Keep images lean: at most 1000 px on the longest side, cropped to what you are j
 
 For each gate whose `role` is `art-inspect` and whose paths the branch touches:
 `makeitso task gate <name> pass|fail --note "<what was checked, with which commands; what you saw>"`.
+Record `fail` before you fix anything, with every defect of that inspection in the note, then `pass` when a new
+inspection finds none. The state keeps both; a `pass` alone hides that the first version was wrong.
 The gate counts while the files in its paths stay the same: a commit that changes one needs a new inspection, one
 that does not (docs, tests) keeps it. Code outside the paths can also change what is seen: `makeitso next` names it
 in a warning. If it does, inspect again and suggest the path for the gate to the user.

@@ -34,7 +34,8 @@ need it to decide.
 - A bug belongs to this task when it breaks a criterion or this diff caused it. Otherwise it is out of scope:
   ask before opening a separate issue, in the project's bug format if it has one.
 - A fixed bug, confirmed by testing again: `makeitso task bug close <id>`.
-- A gate in the config whose `role` is `qa`: `makeitso task gate <name> pass|fail --note "<summary>"`. It
+- A gate in the config whose `role` is `qa`: `makeitso task gate <name> pass|fail --note "<summary>"`.
+  Record `fail` with the bugs before anyone fixes them, then `pass` after testing again: the state keeps both. It
   counts while the files in its paths stay the same: a commit that changes one means testing again. When
   `makeitso next` warns about files outside the paths that change the behavior tested, test again too.
 

@@ -104,7 +104,7 @@ def _parser() -> argparse.ArgumentParser:
     s = ts.add_parser("gate", help="record a project gate result for the current code")
     s.add_argument("name")
     s.add_argument("result", choices=["pass", "fail"])
-    s.add_argument("--note")
+    s.add_argument("--note", help="what was checked; for a fail, the defect (required)")
     s.set_defaults(func=_task_gate)
 
     s = ts.add_parser("phase", help="move to a phase (forward without its conditions records a skip)")
@@ -371,6 +371,8 @@ def _task_gate(args) -> int:
     gate = next((g for g in store.config.get("gates", []) if g["name"] == args.name), None)
     if gate is None:
         raise _UsageError(f"no gate {args.name} in the config" + (f" (gates: {', '.join(names)})" if names else ""))
+    if args.result != "pass" and not (args.note or "").strip():
+        raise _UsageError(f"{args.result} needs --note: say what is wrong")
     tree = _tree(store)
     files = git.files_hash(store.root, tree, gate["paths"])
     store.save(_follow(store, ship.record_gate(store.load(), args.name, tree, args.result == "pass", args.note, files),
