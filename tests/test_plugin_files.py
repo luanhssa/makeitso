@@ -121,6 +121,16 @@ class ReferencesTest(unittest.TestCase):
             with self.subTest(path.relative_to(ROOT).as_posix()):
                 self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?i)portuguese|english only|APROVAD|PRONTA|BLOQUEAD")
 
+    def test_reviewer_and_review_skill_agree_on_the_verdict(self):
+        rules = {}
+        for name in ("agents/reviewer.md", "skills/review/SKILL.md"):
+            text = " ".join((ROOT / name).read_text(encoding="utf-8").split())
+            found = re.search(r"`(?:VERDICT:|makeitso task review) changes` when there is at least one ([a-z ]+?)"
+                              r"(?: still open)?,.*? else `(?:VERDICT:|makeitso task review) approved`", text)
+            self.assertIsNotNone(found, name)
+            rules[name] = found.group(1)
+        self.assertEqual(set(rules.values()), {"blocker or major"}, rules)
+
     def test_plugin_names_exist(self):
         names = {p.parent.name for p in SKILLS} | {p.stem for p in AGENTS}
         for path in documents():
