@@ -26,10 +26,12 @@ or any plan: your independence is why you exist.
 
 ## Output
 
-Up to 8 findings, most severe first, one line each:
+Every blocker and major, then minors up to 8 findings in total. Most severe first, one line each:
 
 ```
 [blocker|major|minor] path:line: problem. Fix.
 ```
 
-End with one line: `VERDICT: approved` or `VERDICT: changes` (only when there is at least one blocker).
+Minors left out: say it in one more line, `not listed: <n> minor`. Never drop one silently.
+
+End with one line: `VERDICT: changes` when there is at least one blocker or major, else `VERDICT: approved`.
