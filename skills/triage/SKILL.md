@@ -11,13 +11,29 @@ Say each verdict in one line with the reason. The user can correct it; record th
 
 ## Task risk (sets the process)
 
-- **low**: text, a number, an asset, configuration; no new logic. No brief, minimal plan, your own review.
-- **medium**: a contained bug or change, no architecture decision. Short brief, plan, your own review.
+- **low**: text, a number, configuration, an asset the user already approved put in its place; no new logic. No brief, minimal plan, your own review.
+- **medium**: a contained bug or change, a new or redone asset, no architecture decision. Short brief, plan, your own
+  review, plus a second look when it needs one (below).
 - **high**: new behavior across more than one system, a change to a shared base, persisted user data, or an
   architecture decision. Full brief, plan approved by the user, and an independent review by
   `makeitso:reviewer`.
 
 When in doubt between two levels, pick the higher one.
+
+### Second look (medium only)
+
+Risk has two sides: how much a mistake costs, and how likely nobody notices it. The levels above weigh the first. A
+medium task also gets a short independent review when one of these is true, however small the diff:
+
+- **Central rule**: it changes a rule other parts depend on (where a shot leaves from, how a price is rounded, who may
+  see a record, the order of events).
+- **Silent mistake**: if it were wrong, no test, screen or error would show it soon: a wrong value that still looks
+  right, a case that is rare or only happens up close, late or at the limit.
+
+Record it with `makeitso task risk medium --second-look "<the rule, or how it would go unnoticed>"`. If neither is true,
+do not ask for one: a contained fix with a test that fails without it, a screen the inspection opens, a new asset
+(the inspection has its own independent eye). Examples: the point a projectile leaves from moved a few pixels, second
+look (near targets may be missed and nothing fails); a button with the wrong label, none.
 
 ## Task size (sets who edits)
 

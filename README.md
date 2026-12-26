@@ -18,7 +18,8 @@ and the rules; hooks remind the agent at the right moments; skills are left for 
 - Judgment skills the flow loads on its own: `triage` (risk and size), `plan` (steps in the state) and
   `review` (findings and verdict for the current code).
 - Agents: `explorer` (Sonnet, read-only), `implementer` (Sonnet, one commit per step), `reviewer`
-  (Opus, read-only, gets only the brief, for high-risk tasks) and `inspector` (Opus, read-only, gets only the request,
+  (Opus, read-only, gets only the brief, for high-risk tasks and medium ones marked
+  with `makeitso task risk medium --second-look "<why>"`) and `inspector` (Opus, read-only, gets only the request,
   the reference and the images, before a visual gate passes).
 - The `makeitso` script keeps the task state in a comment on the issue, so any machine can pick the task up,
   and validates every write.
@@ -150,7 +151,7 @@ makeitso next              # phase the evidence reaches, and what the next one l
 makeitso status            # short summary in the project language
 makeitso verify [filter]   # runs verify.command; only the unfiltered run is recorded
                            # a green run already recorded for the same code is reused (--force runs again)
-makeitso task review approved|changes
+makeitso task review approved|changes [--independent]   # --independent: the reviewer agent took part
 makeitso task step edit|remove <id>   # the plan changed on the way
 makeitso task open add "<text>" --kind assumption|question|weakness
                            # what is known and fragile; next warns until each one is settled

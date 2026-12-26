@@ -96,6 +96,7 @@ def warnings(state: dict, tree: Optional[str]) -> List[str]:
     r = state.get("review")
     if r and r.get("cycles", 0) >= CYCLES_WARN and r["verdict"] == "changes":
         out.append(f"review asked for changes {r['cycles']} times: talk to the user before another round")
+    out += no_reviewer(state)
     out += attempt_warnings(state)
     old = [str(e["criterion"]) for e in state.get("evidence", []) if e["result"] == "passed" and e["sha"] != tree]
     if tree and old:
@@ -104,6 +105,15 @@ def warnings(state: dict, tree: Optional[str]) -> List[str]:
     if tree is None:
         out.append("not a git repository: verify and review can't be matched to the code")
     return out
+
+
+def no_reviewer(state: dict) -> List[str]:
+    r = state.get("review")
+    if not r or r.get("independent") or not task.wants_reviewer(state):
+        return []
+    why = state["task"].get("second_look", "high risk")
+    return [f"reviewed without makeitso:reviewer, and this task needs it ({why}): call it, then record the verdict with "
+            "--independent"]
 
 
 def fewer_tests(state: dict) -> List[str]:
@@ -301,10 +311,14 @@ def record_verify(state: dict, tree: str, ok: bool, branch: Optional[str] = None
     return task.change(state, fn)
 
 
-def record_review(state: dict, tree: str, verdict: str, branch: Optional[str] = None) -> dict:
+def record_review(state: dict, tree: str, verdict: str, branch: Optional[str] = None, independent: bool = False) -> dict:
+    """independent: makeitso:reviewer took part. It stays for the reviews of the fixes that follow."""
     def fn(s):
-        cycles = s.get("review", {}).get("cycles", 0) + (1 if verdict == "changes" else 0)
+        last = s.get("review", {})
+        cycles = last.get("cycles", 0) + (1 if verdict == "changes" else 0)
         s["review"] = {"sha": tree, "verdict": verdict, "at": task.now(), "cycles": cycles}
+        if independent or last.get("independent"):
+            s["review"]["independent"] = True
         if branch:
             s["review"]["branch"] = branch
     return task.change(state, fn)

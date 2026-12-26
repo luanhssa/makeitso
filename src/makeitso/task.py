@@ -147,8 +147,18 @@ def add_attempt(state: dict, item: str, method: str, result: str) -> dict:
     return change(state, fn)
 
 
-def set_risk(state: dict, risk: str) -> dict:
-    return change(state, lambda s: s["task"].__setitem__("risk", risk))
+def set_risk(state: dict, risk: str, second_look: Optional[str] = None) -> dict:
+    """second_look: why a medium task needs an independent review. A new risk without it drops the old reason."""
+    def fn(s):
+        s["task"]["risk"] = risk
+        s["task"].pop("second_look", None)
+        if second_look:
+            s["task"]["second_look"] = second_look
+    return change(state, fn)
+
+
+def wants_reviewer(state: dict) -> bool:
+    return state["task"]["risk"] == "high" or "second_look" in state["task"]
 
 
 def stack(state: dict) -> List[str]:

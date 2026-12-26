@@ -51,7 +51,7 @@ purpose.
    change: answer it with files cited and stop. Otherwise create or reuse the branch `<type>/<id>-<slug>` from
    the updated base (keep the current branch if it is already a work branch), then
    `makeitso task start <ref> --risk <risk>` with the risk from `makeitso:triage`. Say the risk and why in one
-   line. Work already on the branch that you did not make: run `/makeitso:check` instead.
+   line, and record the second look when a medium task needs one. Work already on the branch that you did not make: run `/makeitso:check` instead.
    **Jira** (`backlog.type` is `jira`): the script does not read Jira. Read the issue, its parent and subtasks
    with the Atlassian MCP instead of `makeitso issue show`, and pass `--title "<issue title>"` to `task start`. Do what its `next:` line says (move the issue) with the MCP.
 2. **Brief** (medium and high risk). Fill what the issue, the code and the docs answer; question the rest:

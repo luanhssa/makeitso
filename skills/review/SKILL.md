@@ -36,10 +36,16 @@ webhook, API field, job, feature flag), find who receives it, not only who sends
   consumes it. Not being able to read the other repo is also a finding, never an assumption.
 - The other way too: a new consumer needs someone who really sends that name.
 
-## Independent review (high risk only)
+## Independent review (high risk, and medium with a second look)
 
 Call `makeitso:reviewer` in parallel with your own review, passing the brief's content (goal, criteria, out of
 scope) and the repo path. Never pass the plan or your reasoning: its independence is the point.
+
+Medium with `second_look` in the state: start the prompt with `Short review:` and the rule or behavior at stake, in
+neutral words, without saying what you think is right. High risk: the full review.
+
+Record the verdict with `--independent` when the reviewer took part. Without it, `makeitso next` and `ship` warn. The
+fixes that follow need only your own review of the delta.
 
 ## Record
 
