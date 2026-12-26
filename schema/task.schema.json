@@ -96,6 +96,8 @@
           "id": { "type": "integer", "minimum": 1 },
           "text": { "type": "string", "minLength": 1 },
           "severity": { "enum": ["blocker", "major", "minor"] },
+          "by": { "enum": ["self", "reviewer", "gate", "user"], "description": "Who found it." },
+          "missed_by": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "Gate that passed before the user found it." },
           "status": { "enum": ["open", "resolved"] },
           "file": { "type": "string", "minLength": 1 }
         }
@@ -111,6 +113,8 @@
           "id": { "type": "integer", "minimum": 1 },
           "text": { "type": "string", "minLength": 1 },
           "severity": { "enum": ["blocker", "major", "minor"] },
+          "by": { "enum": ["self", "reviewer", "gate", "user"], "description": "Who found it." },
+          "missed_by": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "Gate that passed before the user found it." },
           "status": { "enum": ["open", "closed"] }
         }
       }

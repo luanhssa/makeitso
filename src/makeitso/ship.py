@@ -131,6 +131,12 @@ def record_gate(state: dict, name: str, tree: str, ok: bool, note: Optional[str]
     return task.change(state, fn)
 
 
+def reopen_gate(state: dict, name: str, defect: str) -> dict:
+    """The gate passed and the user found a defect it should have caught: its result becomes a failure."""
+    rec = next(g for g in state["gates"] if g["name"] == name)
+    return record_gate(state, name, rec["sha"], False, f"missed, found by the user: {defect}", rec.get("files"))
+
+
 def _failed(rec: dict) -> bool:
     return bool(rec) and not rec["ok"] and not rec.get("unchecked")
 

@@ -42,7 +42,8 @@ scope) and the repo path. Never pass the plan or your reasoning: its independenc
 
 ## Record
 
-- Each finding: `makeitso task finding add "<problem. fix>" --severity blocker|major|minor --file <path>`.
+- Each finding: `makeitso task finding add "<problem. fix>" --severity blocker|major|minor --file <path>
+  --by self|reviewer`.
 - Blockers and majors become steps (`makeitso:plan`) and the task goes back to implement. Review only the delta
   next time. After 2 cycles, take what is left to the user.
 - Minors you choose not to fix: say so in the PR body and resolve them with `makeitso task finding resolve <id>`.

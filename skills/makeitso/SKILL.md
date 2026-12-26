@@ -82,5 +82,7 @@ purpose.
    validate. `makeitso status` gives the summary lines. Once the PR is merged and fetched, the checkout
    leaves the task on its own; `makeitso task clear` does it by hand.
 
-If the user reports a problem after delivery, ask one question about how they reproduced it before digging.
+If the user reports a problem after delivery, ask one question about how they reproduced it before digging, and
+record it with `makeitso task bug add "<steps; expected; actual>" --severity <severity> --by user --gate <name|none>`:
+the gate that passed and missed it reopens.
 PR comments: `/makeitso:feedback`.

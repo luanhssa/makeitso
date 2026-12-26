@@ -28,6 +28,7 @@ separate issue.
 
 ## 4. Apply the accepted ones
 
+- A real bug the user or a reviewer of the PR found: `makeitso task bug add ... --by user --gate <name|none>` first.
 - Each becomes a step (`makeitso:plan`) and the task goes back with `makeitso task phase implement`.
 - Trivial: edit yourself; otherwise `makeitso:implementer` with the repo path, the branch and the step ids.
 - `makeitso verify`, then review the delta (`makeitso:review`) and record the verdict.

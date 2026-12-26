@@ -192,6 +192,10 @@ open findings and bugs, gates whose paths the branch touches and that did not pa
 A gate that could not be checked whole is `unchecked`, with `--note` naming what and why: it stays open and that note
 shows on the PR page, not only in the hidden part.
 
+`task finding add` and `task bug add` take `--by self|reviewer|gate|user`. For a defect the user found after a gate
+passed, `--gate <name>` says which one should have caught it (`none`: no gate looks at that). That gate reopens, and
+`status` counts what reached the user and which gate missed it.
+
 A gate that fails needs `--note` with the defect. The failure stays in the state after a later pass, with the reasons of
 the last three, and `makeitso status` shows how many times the review and each gate asked for fixes.
 

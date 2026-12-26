@@ -15,6 +15,7 @@ from makeitso.schema import validate
 SCHEMA_FILE = Path(__file__).resolve().parents[2] / "schema" / "task.schema.json"
 PHASES = ["intake", "brief", "plan", "implement", "verify", "review", "ship"]
 MARKER = "<!-- makeitso:state v1 -->"
+ORIGINS = ["self", "reviewer", "gate", "user"]  # who found a finding or a bug
 DATA_RE = re.compile(r"<!-- makeitso:data\n(.*?)\n-->", re.S)
 
 class TaskError(Exception):
@@ -151,11 +152,17 @@ def mark_step(state: dict, step_id: int, done: bool) -> dict:
     return change(state, lambda s: find(s["steps"], step_id, "step").__setitem__("done", done))
 
 
-def add_finding(state: dict, text: str, severity: str, file: Optional[str]) -> dict:
+def _origin(by: Optional[str], missed_by: Optional[str]) -> dict:
+    return {k: v for k, v in (("by", by), ("missed_by", missed_by)) if v}
+
+
+def add_finding(state: dict, text: str, severity: str, file: Optional[str], by: Optional[str] = None,
+                missed_by: Optional[str] = None) -> dict:
     def fn(s):
         item = {"id": next_id(s["findings"]), "text": text, "severity": severity, "status": "open"}
         if file:
             item["file"] = file
+        item.update(_origin(by, missed_by))
         s["findings"].append(item)
     return change(state, fn)
 
@@ -164,11 +171,13 @@ def resolve_finding(state: dict, finding_id: int) -> dict:
     return change(state, lambda s: find(s["findings"], finding_id, "finding").__setitem__("status", "resolved"))
 
 
-def add_bug(state: dict, text: str, severity: Optional[str] = None) -> dict:
+def add_bug(state: dict, text: str, severity: Optional[str] = None, by: Optional[str] = None,
+            missed_by: Optional[str] = None) -> dict:
     def fn(s):
         item = {"id": next_id(s["bugs"]), "text": text, "status": "open"}
         if severity:
             item["severity"] = severity
+        item.update(_origin(by, missed_by))
         s["bugs"].append(item)
     return change(state, fn)
 

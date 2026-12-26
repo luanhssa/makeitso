@@ -5,6 +5,7 @@ missing, so `next` can point the way and `task phase` can warn and record a skip
 """
 from __future__ import annotations
 
+from collections import Counter
 from typing import List, Optional, Sequence, Tuple, Union
 
 from makeitso import i18n, task
@@ -161,6 +162,11 @@ def summary(state: dict, tree: Optional[str], lang: str = "en", gates: Sequence[
     failed += [(x("s_gate", name=g["name"]), g.get("failed", 0)) for g in state["gates"]]
     if any(n for _, n in failed):
         lines.append(x("s_failed", counts=", ".join(f"{name} {n}" for name, n in failed if n)))
+    by_user = [d for d in state["findings"] + state["bugs"] if d.get("by") == "user"]
+    if by_user:
+        missed = Counter(d["missed_by"] for d in by_user if d.get("missed_by"))
+        lines.append(x("s_by_user", n=len(by_user)) + "".join(
+            ", " + x("s_missed", name=name, n=n) for name, n in missed.items()))
     lines += [x("s_unchecked", name=g["name"], note=g.get("note", "")) for g in state["gates"] if g.get("unchecked")]
     top = reached(state, tree, gates)
     if top != PHASES[-1]:

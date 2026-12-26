@@ -39,7 +39,7 @@ replace this.
   over a field, content under the system bars.
 - **Use**: touch, scroll, go back and come in again; nothing jumps, flickers or gets stuck.
 
-A defect goes to `makeitso task finding add` with the screen, what the design asks and what shows; record the
+A defect goes to `makeitso task finding add ... --by gate` with the screen, what the design asks and what shows; record the
 failed look (Record), fix it and look again. A difference from the design that looks intended is the user's decision: ask, do not "fix" it.
 
 Images: at most 1000 px on the longest side, cropped to what you are judging, and outside the repo unless its rules
