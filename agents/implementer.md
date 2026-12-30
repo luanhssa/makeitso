@@ -23,7 +23,7 @@ You implement a plan approved by the lead. You get the repo path, the branch, th
 
 ## Stop at once (do not improvise)
 
-- A step that is ambiguous, does not fit the real code, or needs something outside the plan (a new dependency, a
+- A step that leaves a decision open (report it as `undecided`), does not fit the real code, or needs something outside the plan (a new dependency, a
   file not listed, a change to a public interface).
 - A check still failing after two attempts of yours.
 - A test that passes only if you change global configuration or engine/framework state inside the test or its
@@ -44,4 +44,5 @@ Do what does not depend on the problem, leave the step open and report.
 steps: 1 ok <short sha>, 2 ok <short sha>, 3 stopped
 verify: <summary line, or the failing lines verbatim>
 deviations: <step: what blocked it; options you see> | none
+undecided: <step: what the plan does not say> | none
 ```

@@ -6,6 +6,9 @@ argument-hint: <#issue | URL | APP-123>
 
 # Refine
 
+A quick check of one issue: is it ready to build? What to build or how still open is not a gap to fill here; it goes to
+`/makeitso:brainstorm`.
+
 Input: `$ARGUMENTS` (empty: ask which issue and stop). Leave the issue ready to build: whoever picks it up should
 not need to ask the basics. No code, no branch. Talk to the user in their
 language.
@@ -37,14 +40,15 @@ Also look for contradictions (parent, siblings, docs, code), criteria nobody can
 
 ## 3. Question (one round)
 
-Order the gaps by impact times uncertainty; low-impact ones become assumptions ("assumed X because Y"). One
+Only for small gaps, when the way to build it is clear. Order the gaps by impact times uncertainty; low-impact ones become assumptions ("assumed X because Y"). One
 `AskUserQuestion` call, up to 4 questions, your recommendation first. A second round only when an answer opens a
 new blocking gap, with up to 2 questions. What the user does not know becomes an open question, marked as
 blocking or not. Never invent.
 
 ## 4. Verdict and record
 
-Verdict in one line with the reason, worded in the language you write in: **ready**, **needs adjustment**
+Verdict in one line with the reason, worded in the language you write in: **ready**, **needs design** (a decision about
+what to build or how is open, or a medium or high risk issue has no approved design), **needs adjustment**
 (non-blocking open question) or **blocked** (blocking question, contradiction or an issue to split).
 
 Record the brief: `makeitso task start <ref>` (it starts at intake and creates no branch), then
@@ -63,4 +67,5 @@ in the project language. Rewriting the issue body or creating issues for a split
 ## 6. Hand over
 
 Say the next step in one line: `/makeitso <ref>` in a new session, which reuses the brief without asking again.
-For an epic, say which story goes first. Blocked: say what must happen first.
+**Needs design**: `/makeitso:brainstorm <ref>`, which
+reuses this brief. For an epic, say which story goes first. Blocked: say what must happen first.
