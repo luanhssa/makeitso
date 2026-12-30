@@ -15,6 +15,7 @@
         "title": { "type": "string" },
         "risk": { "enum": ["low", "medium", "high"] },
         "second_look": { "type": "string", "minLength": 1, "description": "Why a medium task needs an independent review: the central rule it changes, or how a mistake would go unnoticed." },
+        "design_required": { "const": true, "description": "Started by a version that asks for a design: medium and high risk need an approved one before the plan." },
         "branch": { "type": "string", "minLength": 1 },
         "stack": {
           "type": "array",
@@ -33,6 +34,35 @@
         "goal": { "type": "string", "minLength": 1 },
         "criteria": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "out_of_scope": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "design": {
+      "type": "object",
+      "description": "What gets better and how, in plain words, settled with the user before the plan.",
+      "required": ["before", "after", "who", "see", "proof", "approach", "visual", "approved"],
+      "additionalProperties": false,
+      "properties": {
+        "before": { "type": "string", "minLength": 1 },
+        "after": { "type": "string", "minLength": 1 },
+        "who": { "type": "string", "minLength": 1, "description": "Who notices; nobody is an answer, with why it is still worth it." },
+        "see": { "type": "string", "minLength": 1, "description": "How to see it." },
+        "proof": { "type": "string", "minLength": 1, "description": "What is measured or checked, with the value from before when it is a number." },
+        "approach": { "type": "string", "minLength": 1 },
+        "dropped": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "decisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["text", "by"],
+            "additionalProperties": false,
+            "properties": {
+              "text": { "type": "string", "minLength": 1 },
+              "by": { "enum": ["agent", "user"] }
+            }
+          }
+        },
+        "visual": { "enum": ["none", "image", "video"], "description": "Before and after the user asked for." },
+        "approved": { "type": "boolean", "description": "The user approved it. Any change to it or to the brief takes this back." }
       }
     },
     "open": {

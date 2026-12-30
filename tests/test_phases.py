@@ -56,6 +56,20 @@ class MissingTest(unittest.TestCase):
         self.assertEqual(phases.missing(s, "ship", OTHER), [("review", [])])
 
 
+class DesignGateTest(unittest.TestCase):
+    def test_plan_waits_for_the_approval(self):
+        s = task.set_brief(task.new("acme/game#12", "x", "medium", design=True), "g", [], [])
+        self.assertEqual(phases.missing(s, "plan", TREE), [("design", [])])
+        self.assertEqual(phases.follow(s, TREE)["phase"], "brief")
+        self.assertIn("design approved by the user", phases.next_info(s, TREE)["missing"])
+        self.assertIn("falta o projeto aprovado", "\n".join(phases.summary(s, TREE, "pt-BR")))
+
+    def test_skip_waives_it(self):
+        s, gaps = phases.enter(task.new("acme/game#12", "x", "medium", design=True), "implement", TREE)
+        self.assertIn(("design", []), gaps)
+        self.assertNotIn("design approved by the user", phases.next_info(s, TREE).get("missing", []))
+
+
 class ReachedTest(unittest.TestCase):
     def test_stops_at_first_gap(self):
         s = phases.record_verify(planned(), TREE, True)  # green verify, but steps open

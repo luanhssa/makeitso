@@ -129,12 +129,13 @@ intake ─► brief ─► plan ─► implement ─► verify ─► review ─
                               └──── changes ─────────┘
 ```
 
-Low risk skips the brief and plan conditions. Any edit to the code makes verify and review stale, and
+Low risk skips the brief, design and plan conditions. Changing the brief or the design takes the approval back, and a
+task started before 0.12.0 is not asked for a design. Any edit to the code makes verify and review stale, and
 `task phase` can jump anywhere, recording a skip when it jumps forward.
 
 | Phase | Entry condition |
 |---|---|
-| plan | a brief (not needed for low risk) |
+| plan | a brief and a design the user approved, `makeitso task design` (not needed for low risk) |
 | implement | a plan with at least one step (not needed for low risk) |
 | verify | every step done |
 | review | `makeitso verify` green on the current code |

@@ -203,19 +203,14 @@ def section(state: dict, head_tree: str, gates: List[dict], code_repo: str, url:
     ref = state["task"]["ref"]
     shown = [closing_line(ref, code_repo, url, lang) if top else part_line(ref, code_repo, url, lang)]
     # What nobody checked is for the person who merges, so it shows on the page.
-    shown += [x("p_unchecked", name=g["name"], note=_one_line(g["note"])) for g in gates if g["why"] == "not checked"]
-    shown += [x("p_not_seen", criterion=_one_line(state["brief"]["criteria"][e["criterion"] - 1]), note=_one_line(e["note"]))
+    shown += [x("p_unchecked", name=g["name"], note=task.one_line(g["note"])) for g in gates if g["why"] == "not checked"]
+    shown += [x("p_not_seen", criterion=task.one_line(state["brief"]["criteria"][e["criterion"] - 1]), note=task.one_line(e["note"]))
               for e in state.get("evidence", []) if e["result"] == "unchecked"]
     if place:
         prs = " → ".join(("**{}**" if i + 1 == place["pos"] else "{}").format(f"#{n}" if n else "…")
                          for i, n in enumerate(place["prs"]))
         shown.append(x("p_stack", pos=place["pos"], n=len(place["prs"]), prs=prs))
     return "\n".join([START, *shown, "<!--", COMMENT_END_RE.sub("- ->", hidden), "-->", END])
-
-
-def _one_line(text: str) -> str:
-    """Text written by an agent, safe in the visible part: one line, and no comment mark that would hide the rest."""
-    return re.sub(r"<!--|--!?>", "--", " ".join(text.split()))
 
 
 def _bug_text(lang: str, bug: dict) -> str:

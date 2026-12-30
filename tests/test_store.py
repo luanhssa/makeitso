@@ -51,7 +51,8 @@ class StartTest(StoreCase):
     def test_start_creates_comment(self):
         state, created = self.store().start("#12", "low")
         self.assertTrue(created)
-        self.assertEqual(state["task"], {"ref": "acme/game#12", "title": "Barra de vida", "risk": "low"})
+        self.assertEqual(state["task"], {"ref": "acme/game#12", "title": "Barra de vida", "risk": "low",
+                                         "design_required": True})
         self.assertEqual(len(self.state_comments()), 1)
         self.assertEqual(self.store().current(), "acme/game#12")
         self.assertTrue((self.home / "github" / "acme" / "game" / "12" / "cache.json").is_file())

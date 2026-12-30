@@ -101,6 +101,9 @@ class PhaseCommandsTest(GitRepoCase):
     def test_criteria_hold_ship_until_seen(self):
         self.cli("task", "risk", "medium")
         self.cli("task", "brief", "--goal", "g", "--criterion", "a barra aparece")
+        self.cli("task", "design", "--before", "a", "--after", "b", "--who", "c", "--see", "d", "--proof", "e",
+                 "--approach", "f")
+        self.cli("task", "design", "--approve")
         self.cli("task", "step", "add", "um")
         self.cli("task", "step", "done", "1")
         self.cli("verify")

@@ -49,6 +49,8 @@ Nothing blocks.
     run each: Opus refused 10 of 10 and named the right frame in all, and refused none of the good ones, for about 4
     cents and 11 seconds a sheet. Sonnet also found 10 of 10, for 2 cents, and refused 1 good sheet. The figures are
     simple and the defects clear, so real art should do worse.
+16. A design the user approves before the plan of a medium or high risk task: what is there today, what gets better, who
+    notices, how to see it and the proof. A change to it or to the brief takes the approval back.
 
 ## Next
 

@@ -12,6 +12,7 @@ from makeitso import forge, globs, phases, ship, task
 from makeitso.backlog import BacklogError
 from makeitso.cli import main
 from makeitso.store import Store
+from tests.designs import approved
 from tests.fake_github import REPO, FakeGitHub
 from tests.home import isolate_home
 
@@ -276,6 +277,8 @@ class ShipCommandTest(unittest.TestCase):
 
     def test_first_ship_opens_pr_with_whats_missing(self):
         self.cli("task", "brief", "--goal", "Mostrar a vida")
+        self.store.save(approved(self.store.load()))
+        self.cli("task", "design", "--approve")  # the command moves the phase
         code, out, _ = self.cli("ship", "--title", "feat: barra de vida")
         self.assertEqual(code, 0)
         report = json.loads(out)
@@ -333,7 +336,7 @@ class ShipCommandTest(unittest.TestCase):
 
     def test_ready_ship_has_nothing_missing(self):
         self.repo.changed = ["game/player.gd"]
-        s = task.add_step(task.set_brief(self.store.load(), "Mostrar a vida", [], []), "um", [], None)
+        s = task.add_step(approved(task.set_brief(self.store.load(), "Mostrar a vida", [], [])), "um", [], None)
         s = phases.record_verify(task.mark_step(s, 1, True), HEAD, True)
         self.store.save(phases.record_review(s, HEAD, "approved"))
         report = json.loads(self.cli("ship")[1])

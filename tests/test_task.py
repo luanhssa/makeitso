@@ -1,6 +1,7 @@
 import unittest
 
 from makeitso import task
+from tests.designs import DESIGN
 
 
 def sample():
@@ -44,6 +45,44 @@ class ChangeTest(unittest.TestCase):
         s = task.close_bug(s, 1)
         self.assertEqual(s["findings"][0]["status"], "resolved")
         self.assertEqual(s["bugs"][0]["status"], "closed")
+
+
+class DesignTest(unittest.TestCase):
+    def setUp(self):
+        self.s = task.set_brief(task.new("acme/game#1", "x", "medium", design=True), "g", ["um"], [])
+
+    def test_set_then_approve(self):
+        s = task.set_design(self.s, DESIGN)
+        self.assertEqual(s["design"], dict(DESIGN, approved=False))
+        self.assertTrue(task.lacks_design(s))
+        self.assertFalse(task.lacks_design(task.approve_design(s)))
+
+    def test_nothing_to_approve(self):
+        with self.assertRaisesRegex(task.TaskError, "no design to approve"):
+            task.approve_design(self.s)
+
+    def test_a_change_drops_the_approval(self):
+        s = task.approve_design(task.set_design(self.s, DESIGN))
+        self.assertTrue(task.lacks_design(task.set_design(s, dict(DESIGN, after="Abre em 2 s"))))
+        self.assertTrue(task.lacks_design(task.set_brief(s, "g", ["outro"], [])))
+        self.assertFalse(task.lacks_design(task.set_brief(s, "g", ["um"], [])))  # same brief again
+
+    def test_who_needs_one(self):
+        self.assertFalse(task.lacks_design(task.new("acme/game#1", "x", "high")))  # started before designs
+        low = task.new("acme/game#1", "x", "low", design=True)
+        self.assertFalse(task.lacks_design(low))
+        self.assertTrue(task.lacks_design(task.set_risk(low, "medium", None)))
+
+    def test_comment_shows_it_and_round_trips(self):
+        s = task.set_design(self.s, dict(DESIGN, after="Abre em 1 s\n--> fim"))
+        body = task.render(s, "pt-BR")
+        self.assertIn("**Hoje:** A lista abre em 4 s", body)
+        self.assertIn("**Quem percebe:** Quem tem muitos pedidos", body)
+        self.assertIn("**Decisões:** sem pacote novo", body)
+        self.assertIn("Projeto esperando aprovação", body)
+        self.assertEqual(body.count("-->"), 2)  # the marker and the end of the data
+        self.assertEqual(task.parse(body), s)
+        self.assertNotIn("esperando aprovação", task.render(task.approve_design(s), "pt-BR"))
 
 
 class CommentTest(unittest.TestCase):
