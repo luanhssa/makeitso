@@ -58,7 +58,7 @@ def documents():
 class FrontmatterTest(unittest.TestCase):
     def test_expected_files(self):
         self.assertEqual({p.parent.name for p in SKILLS},
-                         {"makeitso", "refine", "check", "feedback", "plan", "review", "triage",
+                         {"makeitso", "brainstorm", "refine", "check", "feedback", "plan", "review", "triage",
                           "qa", "art", "art-inspect", "ui-inspect", "gd", "mkt"})
         self.assertEqual({p.stem for p in AGENTS}, {"explorer", "implementer", "reviewer", "inspector"})
 
@@ -130,6 +130,14 @@ class ReferencesTest(unittest.TestCase):
             self.assertIsNotNone(found, name)
             rules[name] = found.group(1)
         self.assertEqual(set(rules.values()), {"blocker or major"}, rules)
+
+    def test_the_flow_goes_through_the_design(self):
+        read = lambda rel: (ROOT / rel).read_text(encoding="utf-8")
+        self.assertIn("`makeitso task design --approve`", read("skills/brainstorm/SKILL.md"))
+        for name in ("makeitso", "refine"):
+            self.assertIn("makeitso:brainstorm", read(f"skills/{name}/SKILL.md"))
+        self.assertIn("~10 changed lines", read("skills/triage/SKILL.md"))
+        self.assertNotIn("~30 changed lines", read("skills/triage/SKILL.md") + read("skills/makeitso/SKILL.md"))
 
     def test_plugin_names_exist(self):
         names = {p.parent.name for p in SKILLS} | {p.stem for p in AGENTS}

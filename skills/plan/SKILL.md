@@ -6,8 +6,9 @@ user-invocable: false
 
 # Plan
 
-Read the brief and the current state with `makeitso show`. Ask about architecture only when there is a real
-decision with a trade-off; otherwise decide and give the reason in one line, naming the alternative you dropped.
+Read the brief, the design and the current state with `makeitso show`. The design already settled the approach: follow it.
+The real code does not allow it, or a decision shows up that it does not cover: small and technical, decide and give the
+reason in one line; one that changes the design goes back to the user (`makeitso:brainstorm`).
 
 On any risk, when the issue claims current behavior ("as already happens in X", "works in the other menus"),
 confirm it in the code before writing the steps. False: the steps add what is missing, and you say so to the user.
@@ -24,6 +25,8 @@ Settle every item under `open` in the state (assumptions, questions, known weakn
 Each step is recorded with
 `makeitso task step add "<what to do>" --files <path,path> --check <verify filter>`:
 
+- Nothing left to decide: expected behavior, files, the example to imitate, edge cases and check. Whoever runs it is a
+  smaller model that stops at an open decision.
 - Small and vertical: it leaves the project working, fits one commit and has its own check.
 - The title says exactly what changes, in short sentences in the project language (`language` in the config,
   default English): it shows in the issue comment and the PR. Name signatures and the file to imitate when there is
@@ -48,5 +51,5 @@ back with `makeitso task phase implement`.
 
 ## Before moving on
 
-`makeitso next` must show `implement` as reached. High risk: show the user a summary of up to 10 lines
-(approach, steps, risks) and ask for approval once.
+`makeitso next` must show `implement` as reached. The user approved the design, so the plan needs no approval of its own,
+unless it departs from the design.

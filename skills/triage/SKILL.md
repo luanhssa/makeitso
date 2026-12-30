@@ -12,10 +12,10 @@ Say each verdict in one line with the reason. The user can correct it; record th
 ## Task risk (sets the process)
 
 - **low**: text, a number, configuration, an asset the user already approved put in its place; no new logic. No brief, minimal plan, your own review.
-- **medium**: a contained bug or change, a new or redone asset, no architecture decision. Short brief, plan, your own
-  review, plus a second look when it needs one (below).
+- **medium**: a contained bug or change, a new or redone asset, no architecture decision. Brief, approved design (`makeitso:brainstorm`), plan,
+  your own review, plus a second look when it needs one (below).
 - **high**: new behavior across more than one system, a change to a shared base, persisted user data, or an
-  architecture decision. Full brief, plan approved by the user, and an independent review by
+  architecture decision. Brief, approved design (`makeitso:brainstorm`), plan, and an independent review by
   `makeitso:reviewer`.
 
 When in doubt between two levels, pick the higher one.
@@ -37,8 +37,7 @@ look (near targets may be missed and nothing fails); a button with the wrong lab
 
 ## Task size (sets who edits)
 
-- **trivial**: up to 2 files where one is the test of the other, up to ~30 changed lines, no new file outside
-  tests. You edit it yourself.
+- **trivial**: one file plus its test, up to ~10 changed lines, no new file outside tests. You edit it yourself.
 - **small** or **large**: `makeitso:implementer`, with steps in the state. Size counts only what is left to do.
 
 ## PR comment or review thread

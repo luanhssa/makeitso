@@ -10,6 +10,8 @@ and the rules; hooks remind the agent at the right moments; skills are left for 
 
 - `/makeitso <issue>` runs a task through phases (intake, brief, plan, implement, verify, review, ship),
   with the phase order set by the task's risk.
+- `/makeitso:brainstorm` settles an idea or an issue before any code: it investigates, explains how things are today, asks
+  until no decision is open and records a design with what gets better, for the user to approve.
 - `/makeitso:refine`, `/makeitso:check` and `/makeitso:feedback` refine an issue, adopt work already in
   progress and handle pull request comments.
 - Names: Claude Code lists plugin skills as `/makeitso:<skill>`. The bare `/makeitso` also works while no other
@@ -157,6 +159,9 @@ makeitso status            # short summary in the project language
 makeitso verify [filter]   # runs verify.command; only the unfiltered run is recorded
                            # a green run already recorded for the same code is reused (--force runs again)
 makeitso task review approved|changes [--independent]   # --independent: the reviewer agent took part
+makeitso task design --before "..." --after "..." --who "..." --see "..." --proof "..." --approach "..."
+                           # what gets better and how; also --dropped, --by-agent, --by-user and --visual
+makeitso task design --approve   # the user said yes; a later change to it or to the brief takes this back
 makeitso task step edit|remove <id>   # the plan changed on the way
 makeitso task open add "<text>" --kind assumption|question|weakness
                            # what is known and fragile; next warns until each one is settled
