@@ -90,6 +90,10 @@ matches add up). With it, a green verify that ran fewer tests than before, in th
 from when it was verified on this machine, warns: a test file that did not load leaves some tools green. The warning
 stays in `next` and `ship` until the tests are back.
 
+Optional `decisions` says who takes the technical decisions of a design: `"agent"` (it takes the purely technical ones,
+explains why in plain words and asks only what changes the result, cost, deadline or risk, or is hard to undo) or
+`"ask"` (default: each relevant one goes to the user, with a recommendation).
+
 Optional `done` points to the project's definition of done, which the review and `qa` apply.
 
 Optional `roles` points each role skill to a project file with what is specific to it (how to run the product,
@@ -213,6 +217,9 @@ passed, `--gate <name>` says which one should have caught it (`none`: no gate lo
 
 A gate that fails needs `--note` with the defect. The failure stays in the state after a later pass, with the reasons of
 the last three, and `makeitso status` shows how many times the review and each gate asked for fixes.
+
+With `"ship": { "body": "minimal" }` the body is a summary of up to 2 lines, for repos where nobody reads the pull request;
+`ship` warns when it is longer. The closing line and what nobody checked still show.
 
 A new pull request opens as a draft and assigned to the user `gh` is logged in as. Turn either off in the config
 with `"ship": { "draft": false, "assign_author": false }`. An open pull request keeps its draft state and

@@ -16,6 +16,7 @@ from makeitso.globs import path_matcher
 
 START = "<!-- makeitso:pr -->"
 END = "<!-- /makeitso:pr -->"
+BODY_LINES = 2  # of a PR when ship.body is minimal
 SECTION_RE = re.compile(re.escape(START) + r".*?" + re.escape(END), re.S)
 PAST_FAILS = 3  # reasons kept per gate: the whole state goes into the agent's context
 COMMENT_END_RE = re.compile(r"--!?>")  # would close the hidden comment early
@@ -230,10 +231,12 @@ def _files_text(lang: str, files: List[str]) -> str:
     return shown + (i18n.t(lang, "files_more", n=len(files) - 3) if len(files) > 3 else "")
 
 
-def default_body(state: dict, lang: str = "en", branch: Optional[str] = None) -> str:
-    """Goal, criteria and steps. branch: only the steps of that branch of the stack (unassigned ones go on top)."""
+def default_body(state: dict, lang: str = "en", branch: Optional[str] = None, minimal: bool = False) -> str:
+    """Goal, criteria and steps, or only the goal on one line when minimal. branch: only the steps of that branch of the stack (unassigned ones go on top)."""
     lines = []
     brief = state.get("brief")
+    if minimal:
+        return task.one_line(brief["goal"]) if brief else ""
     if brief:
         lines += [f"## {i18n.t(lang, 'b_goal')}", brief["goal"], ""]
         if brief.get("criteria"):
@@ -245,6 +248,13 @@ def default_body(state: dict, lang: str = "en", branch: Optional[str] = None) ->
     if steps:
         lines += [f"## {i18n.t(lang, 'b_steps')}"] + [f"- [{'x' if s['done'] else ' '}] {s['title']}" for s in steps] + [""]
     return "\n".join(lines)
+
+
+def _long_body(body: str) -> List[str]:
+    lines = [ln for ln in SECTION_RE.sub("", body).splitlines() if ln.strip()]
+    if len(lines) <= BODY_LINES:
+        return []
+    return [f"ship.body is minimal: keep the body to {BODY_LINES} lines (it has {len(lines)})"]
 
 
 def compose(content: str, sect: str) -> str:
@@ -281,6 +291,9 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
     gates = pending_gates(cfg, state, changed, head_tree, repo.files_hash)
     warnings += phases.fewer_tests(state) + phases.no_reviewer(state) + phases.unapproved_design(state)
     warnings += kept_gates(cfg, state, changed, head_tree, repo.files_hash, repo.changed_between)
+    minimal = opts.get("body") == "minimal"
+    if minimal and body is not None:
+        warnings += _long_body(body)
     ignored = path_matcher(cfg.get("ignore_dirty", []))
     dirty = [f for f in repo.dirty_files() if not ignored(f)]
 
@@ -319,7 +332,7 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
         b_base = below[-1] if below else base
         current = b == branch
         if pr is None:
-            content = body if current and body is not None else default_body(state, lang, b if stack else None)
+            content = body if current and body is not None else default_body(state, lang, b if stack else None, minimal)
             name = (title if current and title else state["task"]["title"]) + (f" ({i + 1}/{len(names)})" if stack else "")
             sect = section(new_state, "" if b in stale else head_tree, gates, prs.repo, url, lang,
                            _place(stack, i, entries))

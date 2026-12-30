@@ -30,6 +30,7 @@
     },
     "language": { "enum": ["en", "pt-BR"], "description": "Language of the text the user reads (issue comment, PR body, summaries). Default: en." },
     "base_branch": { "type": "string", "minLength": 1, "description": "Branch PRs target. Default: the remote default branch." },
+    "decisions": { "enum": ["agent", "ask"], "description": "Who takes the technical decisions of a design. agent: the agent takes the purely technical ones and explains why in plain words; it asks only what changes the result, cost, deadline or risk, or is hard to undo. ask: each relevant one goes to the user with options, consequences and a recommendation. Default: ask." },
     "verify": {
       "type": "object",
       "required": ["command"],
@@ -46,6 +47,7 @@
       "additionalProperties": false,
       "description": "How makeitso ship opens a new pull request. An open one keeps its draft state and assignees.",
       "properties": {
+        "body": { "enum": ["full", "minimal"], "description": "Text of the PR. full: why it exists and what it brings, in the repo's template. minimal: a summary of up to 2 lines. The closing line and what nobody checked show in both. Default: full." },
         "draft": { "type": "boolean", "description": "Open the PR as a draft. Default: true." },
         "assign_author": { "type": "boolean", "description": "Assign the PR to the user gh is logged in as. Default: true." }
       }

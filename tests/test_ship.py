@@ -334,6 +334,48 @@ class ShipCommandTest(unittest.TestCase):
         self.assertIn("- Verify: verde no código deste PR", text)
         self.assertEqual(self.prs.prs[100]["title"], "Barra de vida")
 
+    def minimal(self, text=None):
+        """Ship with ship.body minimal; returns the report and the PR body."""
+        self.cfg["ship"] = {"body": "minimal"}
+        args = []
+        if text is not None:
+            path = self.root / "pr.md"
+            path.write_text(text, encoding="utf-8")
+            args = ["--body-file", str(path)]
+        return json.loads(self.cli("ship", *args)[1]), self.prs.prs[100]["body"]
+
+    def test_minimal_default_body_is_the_goal(self):
+        self.cli("task", "brief", "--goal", "Mostrar a vida\ndo jogador", "--criterion", "barra aparece")
+        self.cli("task", "step", "add", "um")
+        report, body = self.minimal()
+        self.assertTrue(body.startswith("Mostrar a vida do jogador\n\n<!-- makeitso:pr -->"))
+        self.assertNotIn("## ", body)
+        self.assertIn("Closes #12", body)
+        self.assertNotIn("ship.body", report.get("warning", ""))
+
+    def test_minimal_warns_on_a_long_body(self):
+        report, body = self.minimal("um\n\ndois\ntrês\n")
+        self.assertTrue(body.startswith("um\n\ndois\ntrês\n"))  # sent as it is
+        self.assertIn("ship.body is minimal: keep the body to 2 lines (it has 3)", report["warning"])
+        self.assertNotIn("ship.body", self.minimal("um\n\ndois\n")[0].get("warning", ""))
+
+    def test_minimal_ignores_the_status_section(self):
+        _, body = self.minimal("um\ndois\n")
+        self.assertNotIn("ship.body", self.minimal()[0].get("warning", ""))
+        self.assertNotIn("ship.body", self.minimal(body)[0].get("warning", ""))
+
+    def test_minimal_still_shows_what_nobody_checked(self):
+        self.cli("task", "brief", "--goal", "g", "--criterion", "controle físico")
+        self.store.save(task.add_evidence(self.store.load(), 1, "unchecked", "sem controle aqui", HEAD))
+        self.assertIn("**Não conferido**: controle físico (sem controle aqui)",
+                      re.sub(r"<!--.*?-->", "", self.minimal()[1], flags=re.S))
+
+    def test_full_body_is_unchanged(self):
+        self.cli("task", "brief", "--goal", "g", "--criterion", "a")
+        self.cfg["ship"] = {"body": "full"}
+        self.cli("ship")
+        self.assertTrue(self.prs.prs[100]["body"].startswith("## Objetivo\ng\n\n## Pronto quando\n- a\n"))
+
     def test_ready_ship_has_nothing_missing(self):
         self.repo.changed = ["game/player.gd"]
         s = task.add_step(approved(task.set_brief(self.store.load(), "Mostrar a vida", [], [])), "um", [], None)
