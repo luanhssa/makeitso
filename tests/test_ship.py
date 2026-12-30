@@ -343,6 +343,12 @@ class ShipCommandTest(unittest.TestCase):
         self.assertEqual(report["missing"], [])
         self.assertEqual(self.store.load()["skips"], [])
 
+    def test_ship_warns_about_a_design_without_approval(self):
+        s = approved(task.set_brief(self.store.load(), "g", ["a"], []))
+        s, _ = phases.enter(s, "review", HEAD)
+        self.store.save(task.set_brief(s, "g", ["b"], []))
+        self.assertIn("the design has no approval", json.loads(self.cli("ship")[1])["warning"])
+
     def test_fewer_tests_warn(self):
         s = phases.record_verify(self.store.load(), "b" * 40, True, tests=303)
         self.store.save(phases.record_verify(s, HEAD, True, tests=290))

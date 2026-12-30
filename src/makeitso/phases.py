@@ -99,6 +99,7 @@ def warnings(state: dict, tree: Optional[str]) -> List[str]:
     if r and r.get("cycles", 0) >= CYCLES_WARN and r["verdict"] == "changes":
         out.append(f"review asked for changes {r['cycles']} times: talk to the user before another round")
     out += no_reviewer(state)
+    out += unapproved_design(state)
     out += attempt_warnings(state)
     old = [str(e["criterion"]) for e in state.get("evidence", []) if e["result"] == "passed" and e["sha"] != tree]
     if tree and old:
@@ -116,6 +117,13 @@ def no_reviewer(state: dict) -> List[str]:
     why = state["task"].get("second_look", "high risk")
     return [f"reviewed without makeitso:reviewer, and this task needs it ({why}): call it, then record the verdict with "
             "--independent"]
+
+
+def unapproved_design(state: dict) -> List[str]:
+    if "design" not in state or not task.lacks_design(state):
+        return []
+    return ["the design has no approval, or it or the brief changed after it: show the user what changed, then "
+            "makeitso task design --approve"]
 
 
 def fewer_tests(state: dict) -> List[str]:

@@ -1,6 +1,7 @@
 import unittest
 
 from makeitso import phases, ship, task
+from tests.designs import approved
 
 TREE = "a" * 40
 OTHER = "b" * 40
@@ -68,6 +69,16 @@ class DesignGateTest(unittest.TestCase):
         s, gaps = phases.enter(task.new("acme/game#12", "x", "medium", design=True), "implement", TREE)
         self.assertIn(("design", []), gaps)
         self.assertNotIn("design approved by the user", phases.next_info(s, TREE).get("missing", []))
+
+
+class UnapprovedDesignTest(unittest.TestCase):
+    def test_warns_when_the_approval_was_taken_back(self):
+        s = approved(task.set_brief(task.new("acme/game#12", "x", "medium", design=True), "g", ["a"], []))
+        s, _ = phases.enter(s, "review", TREE)
+        self.assertNotIn("design", " ".join(phases.warnings(s, TREE)))
+        s = task.set_brief(s, "g", ["b"], [])
+        self.assertIn("the design has no approval", " ".join(phases.warnings(s, TREE)))
+        self.assertNotIn("the design has no approval", " ".join(phases.warnings(state(), TREE)))
 
 
 class ReachedTest(unittest.TestCase):
