@@ -183,7 +183,7 @@ class Store:
                 state = self.save(task.set_risk(state, risk))
             return state, False
         info = self.backlog.issue(ref)
-        state = task.new(ref, info["title"], risk or "medium")
+        state = task.new(ref, info["title"], risk or "medium", design=True)
         created = self.backlog.create_comment(ref, task.render(state, i18n.language(self.config)))
         self._set_current(ref)
         self._save_cache(ref, created.id, created.body, state, pending=False)
@@ -200,7 +200,7 @@ class Store:
             return state, False
         if not title:
             raise task.TaskError(f"{ref}: pass --title (makeitso does not read this backlog)")
-        state = task.new(ref, title, risk or "medium")
+        state = task.new(ref, title, risk or "medium", design=True)
         self._set_current(ref)
         self._save_cache(ref, None, None, state, pending=False)
         return state, True

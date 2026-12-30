@@ -82,7 +82,8 @@ class LocalStoreTest(unittest.TestCase):
     def test_start_save_load_resume(self):
         state, created = self.store().start("app-12", "low", "Barra de vida")
         self.assertTrue(created)
-        self.assertEqual(state["task"], {"ref": "APP-12", "title": "Barra de vida", "risk": "low"})
+        self.assertEqual(state["task"], {"ref": "APP-12", "title": "Barra de vida", "risk": "low",
+                                         "design_required": True})
         self.store().save(task.add_step(self.store().load(), "Sinal", ["a.gd"], None))
         self.assertEqual(len(self.store().load()["steps"]), 1)
         state, created = self.store().start("12", "high")

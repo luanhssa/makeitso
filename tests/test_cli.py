@@ -148,6 +148,36 @@ class TaskCommandsTest(unittest.TestCase):
         self.assertEqual(self.cli("task", "step", "edit", "1")[0], 2)
         self.assertEqual(self.cli("task", "step", "edit", "1", "--title", "")[0], 1)  # the schema wants a title
 
+    DESIGN = ("--before", "abre em 4 s", "--after", "abre em 1 s", "--who", "todos", "--see", "abrir",
+              "--proof", "tempo", "--approach", "uma busca", "--dropped", "cache: dado velho",
+              "--by-agent", "sem pacote", "--by-user", "só no app", "--visual", "image")
+
+    def test_design_set_and_approve(self):
+        self.cli("task", "start", "#12")
+        self.assertEqual(self.cli("task", "design", *self.DESIGN)[1], "design set, not approved yet\n")
+        self.assertEqual(self.cli("task", "design", "--approve")[1], "design approved\n")
+        self.assertEqual(json.loads(self.cli("show", "--format", "json")[1])["design"], {
+            "before": "abre em 4 s", "after": "abre em 1 s", "who": "todos", "see": "abrir", "proof": "tempo",
+            "approach": "uma busca", "dropped": ["cache: dado velho"],
+            "decisions": [{"text": "sem pacote", "by": "agent"}, {"text": "só no app", "by": "user"}],
+            "visual": "image", "approved": True})
+
+    def test_design_names_the_missing_option(self):
+        self.cli("task", "start", "#12")
+        code, _, err = self.cli("task", "design", "--before", "a", "--after", "b", "--who", "c", "--see", "d",
+                                "--approach", "e")
+        self.assertEqual(code, 2)
+        self.assertIn("--proof", err)
+        self.assertNotIn("--before", err)
+
+    def test_design_approve_takes_nothing_else(self):
+        self.cli("task", "start", "#12")
+        self.cli("task", "design", *self.DESIGN)
+        for extra in (("--after", "x"), ("--visual", "none")):
+            code, _, err = self.cli("task", "design", "--approve", *extra)
+            self.assertEqual(code, 2)
+            self.assertIn("--approve", err)
+
     def test_clear(self):
         self.assertEqual(self.cli("task", "clear")[0], 1)  # nothing to clear
         self.cli("task", "start", "#12")

@@ -135,6 +135,17 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--out", action="append", default=[], help="out of scope (repeat)")
     s.set_defaults(func=lambda a: _change(a, lambda st: task.set_brief(st, a.goal, a.criterion, a.out), "brief set"))
 
+    s = ts.add_parser("design", help="what gets better and how, or --approve once the user said yes")
+    for name, text in (("before", "how it is today"), ("after", "how it will be"), ("who", "who notices"),
+                       ("see", "how to see it"), ("proof", "what is measured or checked"), ("approach", "the way chosen")):
+        s.add_argument("--" + name, help=text)
+    s.add_argument("--dropped", action="append", help="option left out, and why (repeat)")
+    s.add_argument("--by-agent", action="append", help="decision taken by the agent, and why (repeat)")
+    s.add_argument("--by-user", action="append", help="decision taken by the user (repeat)")
+    s.add_argument("--visual", choices=task.VISUALS, help="before and after the user asked for (default: none)")
+    s.add_argument("--approve", action="store_true", help="the user approved the design; takes no other option")
+    s.set_defaults(func=_task_design)
+
     opn = ts.add_parser("open", help="assumptions, questions and known weaknesses that must not get lost")
     ops = opn.add_subparsers(metavar="<action>")
     s = ops.add_parser("add")
@@ -482,6 +493,23 @@ def _add(args, key: str, fn) -> int:
     state = store.save(_follow(store, fn(store.load())))
     print(f"{key[:-1]} {state[key][-1]['id']} added")
     return OK
+
+
+def _task_design(args) -> int:
+    given = [n for n in (*task.DESIGN_TEXTS, "dropped", "by_agent", "by_user", "visual") if getattr(args, n) is not None]
+    if args.approve:
+        if given:
+            raise _UsageError("--approve takes no other option: set the design first, show it to the user, then approve it")
+        return _change(args, task.approve_design, "design approved")
+    lack = ["--" + n for n in task.DESIGN_TEXTS if getattr(args, n) is None]
+    if lack:
+        raise _UsageError(f"the design needs {', '.join(lack)}")
+    design = {n: getattr(args, n) for n in task.DESIGN_TEXTS}
+    design["dropped"] = args.dropped or []
+    design["decisions"] = [{"text": t, "by": by} for by, texts in (("agent", args.by_agent), ("user", args.by_user))
+                           for t in texts or []]
+    design["visual"] = args.visual or "none"
+    return _change(args, lambda st: task.set_design(st, design), "design set, not approved yet")
 
 
 def _open_add(args) -> int:

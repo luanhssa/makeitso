@@ -16,7 +16,7 @@ CYCLES_WARN = 2   # review rounds that asked for changes
 REFUSED_WARN = 2  # results the user refused, with the same method
 SAME_WARN = 3     # tries in a row that did not improve the result, with the same method
 
-# A missing condition: (code, ids). Codes: brief, plan, steps, verify, review, findings, gates (ids: their names),
+# A missing condition: (code, ids). Codes: brief, design, plan, steps, verify, review, findings, gates (ids: their names),
 # criteria (ids: their position in the brief).
 Missing = Tuple[str, List[Union[int, str]]]
 
@@ -30,6 +30,8 @@ def missing(state: dict, phase: str, tree: Optional[str], gates: Sequence[str] =
     out: List[Missing] = []
     if phase == "plan" and not low and "brief" not in state:
         out.append(("brief", []))
+    if phase == "plan" and task.lacks_design(state):
+        out.append(("design", []))
     if phase == "implement" and not low and not state["steps"]:
         out.append(("plan", []))
     if phase == "verify":
@@ -52,7 +54,7 @@ def missing(state: dict, phase: str, tree: Optional[str], gates: Sequence[str] =
     return out
 
 
-PLANNING = ("brief", "plan")
+PLANNING = ("brief", "design", "plan")
 
 
 def _gaps(state: dict, phase: str, tree: Optional[str], gates: Sequence[str] = ()) -> List[Missing]:
@@ -97,6 +99,7 @@ def warnings(state: dict, tree: Optional[str]) -> List[str]:
     if r and r.get("cycles", 0) >= CYCLES_WARN and r["verdict"] == "changes":
         out.append(f"review asked for changes {r['cycles']} times: talk to the user before another round")
     out += no_reviewer(state)
+    out += unapproved_design(state)
     out += attempt_warnings(state)
     old = [str(e["criterion"]) for e in state.get("evidence", []) if e["result"] == "passed" and e["sha"] != tree]
     if tree and old:
@@ -114,6 +117,13 @@ def no_reviewer(state: dict) -> List[str]:
     why = state["task"].get("second_look", "high risk")
     return [f"reviewed without makeitso:reviewer, and this task needs it ({why}): call it, then record the verdict with "
             "--independent"]
+
+
+def unapproved_design(state: dict) -> List[str]:
+    if "design" not in state or not task.lacks_design(state):
+        return []
+    return ["the design has no approval, or it or the brief changed after it: show the user what changed, then "
+            "makeitso task design --approve"]
 
 
 def fewer_tests(state: dict) -> List[str]:
@@ -151,6 +161,7 @@ def describe(m: Missing) -> str:
     code, ids = m
     return {
         "brief": "brief",
+        "design": "design approved by the user",
         "plan": "plan with at least one step",
         "steps": "steps open: " + ",".join(map(str, ids)),
         "verify": "verify green on the current code",
@@ -167,6 +178,7 @@ def describe_text(m: Missing, lang: str = "en") -> str:
     one = len(ids) == 1
     return {
         "brief": i18n.t(lang, "m_brief"),
+        "design": i18n.t(lang, "m_design"),
         "plan": i18n.t(lang, "m_plan"),
         "steps": i18n.t(lang, "m_step" if one else "m_steps", ids=nums),
         "verify": i18n.t(lang, "m_verify"),

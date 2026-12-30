@@ -19,6 +19,8 @@ ORIGINS = ["self", "reviewer", "gate", "user"]  # who found a finding or a bug
 KINDS = ["assumption", "question", "weakness"]
 ATTEMPT_RESULTS = ["refused", "same", "better", "accepted"]
 EVIDENCE_RESULTS = ["passed", "failed", "unchecked"]
+VISUALS = ["none", "image", "video"]
+DESIGN_TEXTS = ["before", "after", "who", "see", "proof", "approach"]
 DATA_RE = re.compile(r"<!-- makeitso:data\n(.*?)\n-->", re.S)
 
 class TaskError(Exception):
@@ -29,7 +31,8 @@ def now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
-def new(ref: str, title: str, risk: str) -> dict:
+def new(ref: str, title: str, risk: str, design: bool = False) -> dict:
+    """design: medium and high risk need an approved design before the plan. Tasks of older versions do not."""
     state = {
         "version": 1,
         "task": {"ref": ref, "title": title, "risk": risk},
@@ -37,6 +40,8 @@ def new(ref: str, title: str, risk: str) -> dict:
         "steps": [], "findings": [], "bugs": [], "gates": [], "skips": [],
         "updated_at": now(),
     }
+    if design:
+        state["task"]["design_required"] = True
     check(state)
     return state
 
@@ -78,11 +83,31 @@ def find(items: List[dict], item_id: int, kind: str) -> dict:
 def set_brief(state: dict, goal: str, criteria: List[str], out: List[str]) -> dict:
     def fn(s):
         old = s.get("brief", {}).get("criteria", [])
-        s["brief"] = {"goal": goal, "criteria": criteria, "out_of_scope": out}
+        brief = {"goal": goal, "criteria": criteria, "out_of_scope": out}
+        if "design" in s and brief != s.get("brief"):  # the user approved it for another request
+            s["design"]["approved"] = False
+        s["brief"] = brief
         if "evidence" in s:  # it follows its criterion; one that was reworded or dropped loses it
             s["evidence"] = [dict(e, criterion=criteria.index(old[e["criterion"] - 1]) + 1) for e in s["evidence"]
                              if old[e["criterion"] - 1] in criteria]
     return change(state, fn)
+
+
+def set_design(state: dict, design: dict) -> dict:
+    """What gets better and how. It waits for the user's approval, again after every change."""
+    return change(state, lambda s: s.__setitem__("design", dict(design, approved=False)))
+
+
+def approve_design(state: dict) -> dict:
+    if "design" not in state:
+        raise TaskError("no design to approve")
+    return change(state, lambda s: s["design"].__setitem__("approved", True))
+
+
+def lacks_design(state: dict) -> bool:
+    """The task needs a design the user approved and does not have it. Low risk never does."""
+    t = state["task"]
+    return t["risk"] != "low" and "design_required" in t and not state.get("design", {}).get("approved")
 
 
 def add_evidence(state: dict, criterion: int, result: str, note: str, tree: str) -> dict:
@@ -283,6 +308,8 @@ def render(state: dict, lang: str = "en") -> str:
     ]
     if "brief" in state:
         lines += [f"**{x('goal')}:** {state['brief']['goal']}", ""]
+    if "design" in state:
+        lines += _design_lines(state["design"], lang) + [""]
     if state["steps"]:
         lines.append(f"**{x('steps')}**")
         lines += [f"- [{'x' if s['done'] else ' '}] {s['id']}. {s['title']}"
@@ -303,6 +330,19 @@ def render(state: dict, lang: str = "en") -> str:
         "-->",
     ]
     return "\n".join(lines)
+
+
+def _design_lines(design: dict, lang: str) -> List[str]:
+    rows = [("d_" + key, design[key]) for key in DESIGN_TEXTS]
+    rows += [("d_dropped", "; ".join(design.get("dropped", []))),
+             ("d_decisions", "; ".join(d["text"] for d in design.get("decisions", [])))]
+    lines = [f"- **{i18n.t(lang, key)}:** {one_line(text)}" for key, text in rows if text]
+    return lines if design["approved"] else lines + ["", f"*{i18n.t(lang, 'd_waiting')}*"]
+
+
+def one_line(text: str) -> str:
+    """Text written by an agent, safe in a visible part: one line, and no comment mark that would hide the rest."""
+    return re.sub(r"<!--|--!?>", "--", " ".join(text.split()))
 
 
 def parse(body: str) -> dict:

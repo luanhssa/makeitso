@@ -69,7 +69,7 @@ class SessionStartTest(HookCase):
         self.assertEqual(out["hookEventName"], "SessionStart")
         self.assertIn('task acme/game#12 "Barra de vida", phase intake, evidence reaches brief.',
                       out["additionalContext"])
-        self.assertIn("Next phase: plan; missing: brief.", out["additionalContext"])
+        self.assertIn("Next phase: plan; missing: brief; design approved by the user.", out["additionalContext"])
 
 
 class PostToolUseTest(HookCase):

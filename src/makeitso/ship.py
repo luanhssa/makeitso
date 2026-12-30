@@ -203,19 +203,14 @@ def section(state: dict, head_tree: str, gates: List[dict], code_repo: str, url:
     ref = state["task"]["ref"]
     shown = [closing_line(ref, code_repo, url, lang) if top else part_line(ref, code_repo, url, lang)]
     # What nobody checked is for the person who merges, so it shows on the page.
-    shown += [x("p_unchecked", name=g["name"], note=_one_line(g["note"])) for g in gates if g["why"] == "not checked"]
-    shown += [x("p_not_seen", criterion=_one_line(state["brief"]["criteria"][e["criterion"] - 1]), note=_one_line(e["note"]))
+    shown += [x("p_unchecked", name=g["name"], note=task.one_line(g["note"])) for g in gates if g["why"] == "not checked"]
+    shown += [x("p_not_seen", criterion=task.one_line(state["brief"]["criteria"][e["criterion"] - 1]), note=task.one_line(e["note"]))
               for e in state.get("evidence", []) if e["result"] == "unchecked"]
     if place:
         prs = " → ".join(("**{}**" if i + 1 == place["pos"] else "{}").format(f"#{n}" if n else "…")
                          for i, n in enumerate(place["prs"]))
         shown.append(x("p_stack", pos=place["pos"], n=len(place["prs"]), prs=prs))
     return "\n".join([START, *shown, "<!--", COMMENT_END_RE.sub("- ->", hidden), "-->", END])
-
-
-def _one_line(text: str) -> str:
-    """Text written by an agent, safe in the visible part: one line, and no comment mark that would hide the rest."""
-    return re.sub(r"<!--|--!?>", "--", " ".join(text.split()))
 
 
 def _bug_text(lang: str, bug: dict) -> str:
@@ -284,7 +279,7 @@ def ship(store, prs, repo, title: Optional[str], body: Optional[str]) -> dict:
     head_tree = repo.branch_tree(top) if stack else repo.head_tree()
     changed = repo.changed_files(base, top) if stack else repo.changed_files(base)
     gates = pending_gates(cfg, state, changed, head_tree, repo.files_hash)
-    warnings += phases.fewer_tests(state) + phases.no_reviewer(state)
+    warnings += phases.fewer_tests(state) + phases.no_reviewer(state) + phases.unapproved_design(state)
     warnings += kept_gates(cfg, state, changed, head_tree, repo.files_hash, repo.changed_between)
     ignored = path_matcher(cfg.get("ignore_dirty", []))
     dirty = [f for f in repo.dirty_files() if not ignored(f)]
