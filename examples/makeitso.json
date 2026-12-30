@@ -3,7 +3,9 @@
   "version": 1,
   "backlog": { "type": "github" },
   "base_branch": "main",
+  "decisions": "ask",
   "verify": { "command": "bash scripts/check.sh", "timeout_s": 900 },
+  "ship": { "body": "full" },
   "ignore_dirty": ["**/*.meta"],
   "gates": [
     { "name": "design-review", "paths": ["assets/**", "src/ui/**", "!**/*.meta"], "role": "art-inspect" }

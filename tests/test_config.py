@@ -42,6 +42,14 @@ class CheckTest(RepoCase):
         data = {"version": 1, "backlog": {"type": "github"}, "verify": {"command": "make test"}}
         self.assertEqual(self.write(data), [])
 
+    def test_decisions_and_pr_body(self):
+        for value in ("agent", "ask"):
+            self.assertEqual(self.write(self.cfg(decisions=value)), [])
+        self.assertTrue(self.write(self.cfg(decisions="both")))
+        for value in ("full", "minimal"):
+            self.assertEqual(self.write(self.cfg(ship={"body": value})), [])
+        self.assertTrue(self.write(self.cfg(ship={"body": "short"})))
+
     def test_bom_is_accepted(self):
         self.path.write_text(json.dumps(EXAMPLE), encoding="utf-8-sig")
         self.assertEqual(config.check(self.path)[1], [])
