@@ -19,7 +19,6 @@ Input: `$ARGUMENTS`. Empty: list the assets missing for the current task (`makei
 - **Readable before pretty**: at a glance the user must tell what each element is and what it does. A meaning
   that has a color or shape keeps it everywhere (object, effect, interface).
 - **Every origin recorded** where the project keeps its asset register: file, author or tool, license, link.
-  No clear license for the project's use (commercial use included): it does not go into the repo.
 - **Lean images in the conversation**: each image stays in context until the session ends. To check or show
   options, build one sheet with the versions side by side, at most 1000 px on the longest side, cropped to what
   changed. Long generation loops go in a short session of their own.
